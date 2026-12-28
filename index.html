@@ -66,11 +66,13 @@ input[type=range]{accent-color:var(--on);width:100%;min-height:30px}.tools input
 #tips h2{font-size:32px;line-height:1.05;margin:0;grid-column:1/-1}#tips h3{margin:0 0 4px;font-size:19px}#tips p{margin:0}
 @media(max-width:860px){main{display:block}#desk{position:relative;height:auto}#view{height:min(58vh,110vw);flex:none}}
 @media(max-width:600px){#desk header,.tools{padding-inline:16px}#side{padding-inline:16px}}
+.busy #out{opacity:.25}
 </style>
 <section id="side" aria-label="Ajustes">
 <div><h2>O que é a imagem?</h2><div class="row" id="presets"></div><p id="pHelp"></p></div>
 <div><h2>Traço</h2>
 <label class="sl">Quanto pegar de linha <output id="sens_o"></output><input type="range" id="sens" min="0" max="100"></label>
+<div id="detL" hidden><div style="font-size:15px;margin:12px 0 6px">Detalhe do desenho</div><div class="row" id="det"><button data-d="640">Essencial</button><button data-d="1024">Médio</button><button data-d="1536">Muito</button></div></div>
 <label class="sl">Suavizar textura e ruído <output id="smooth_o"></output><input type="range" id="smooth" min="0" max="100"></label>
 <label class="sl">Limpar sujeira solta <output id="clean_o"></output><input type="range" id="clean" min="0" max="100"></label>
 <label class="ck"><input type="checkbox" id="uniform"> Linha com espessura única</label>
@@ -93,9 +95,21 @@ input[type=range]{accent-color:var(--on);width:100%;min-height:30px}.tools input
 <div><h3>Teste o espelho uma vez</h3><p>Depende da sua impressora, do app dela e do papel. Imprima uma palavra pequena, aplique e veja se dá para ler. Se o app já espelha, não espelhe aqui também.</p></div>
 <div><h3>Confira a escala</h3><p>Imprima o PDF em 100%, sem "ajustar à página". A régua na margem tem que medir 5 cm.</p></div>
 <div><h3>Emende as folhas</h3><p>Desenho maior que o papel sai em várias folhas com 1 cm repetido. Sobreponha essa faixa.</p></div>
-<div><h3>O que ele não faz</h3><p>Ele extrai as linhas que existem na foto. Não redesenha parte escondida, borrada ou torcida pela curva do corpo. Isso continua na sua mão.</p></div></div></section>
+<div><h3>O que ele não faz</h3><p>Não inventa parte escondida nem corrige desenho torcido pela curva do corpo. Confira cada linha antes de usar: a decisão continua na sua mão.</p></div></div></section>
+<script id="aw" type="text/plain">
+let V;const M='https://huggingface.co/rocca/informative-drawings-line-art-onnx/resolve/main/model.onnx';
+let ses,bytes,ep;const say=t=>postMessage({say:t});
+async function model(){if(bytes)return bytes;let c=null;try{c=await caches.open('decalque-modelo');const h=await c.match(M);if(h)return bytes=new Uint8Array(await h.arrayBuffer())}catch(e){}
+const r=await fetch(M);if(!r.ok)throw Error('modelo '+r.status);const rd=r.body.getReader(),q=[];let n=0;for(;;){const{done,value}=await rd.read();if(done)break;q.push(value);n+=value.length;say('Baixando o motor de traço, só na primeira vez: '+(n/1e6).toFixed(0)+' de 17 MB')}
+bytes=new Uint8Array(await new Blob(q).arrayBuffer());try{await c.put(M,new Response(bytes.slice()))}catch(e){}return bytes}
+async function open(gpu){const b=await model();if(!self.ort){importScripts(V+'ort.webgpu.min.js');ort.env.wasm.wasmPaths=V;ort.env.wasm.numThreads=1}ep=gpu?'webgpu':'wasm';ses=await ort.InferenceSession.create(b.slice(),{executionProviders:[ep]})}
+onmessage=async e=>{const {id,px,w,h,base}=e.data;V=base;const run=async()=>{const n=w*h,x=new Float32Array(n*3);for(let i=0;i<n;i++){x[i]=px[i*4]/255;x[n+i]=px[i*4+1]/255;x[2*n+i]=px[i*4+2]/255}
+say(ep=='wasm'?'Desenhando o traço… sem placa de vídeo pode levar até 1 minuto.':'Desenhando o traço…');const o=await ses.run({[ses.inputNames[0]]:new ort.Tensor('float32',x,[1,3,h,w])}),t=o[ses.outputNames[0]];postMessage({id,out:t.data.slice(),w:t.dims[3],h:t.dims[2],ep})};
+try{if(!ses){let gpu=false;try{gpu=!!(await navigator.gpu?.requestAdapter())}catch(x){}try{await open(gpu)}catch(x){if(!gpu)throw x;await open(false)}}
+try{await run()}catch(x){if(ep!='webgpu')throw x;await open(false);await run()}}catch(x){postMessage({id,err:String(x&&x.message||x)})}};
+</script>
 <script id="wk" type="text/plain">
-let W,H,px;
+let W,H,px,ai;
 function blur(a,s){const n=W*H;let r=Math.round(Math.sqrt(4*s*s+1)/2-.5);if(s<=0)return a.slice();if(r<1)r=1;let b=new Float32Array(n),c=a.slice();const k=1/(2*r+1);
 for(let p=0;p<(s<1?1:3);p++){for(let y=0;y<H;y++){const o=y*W;let t=c[o]*r;for(let i=0;i<r;i++)t+=c[o+Math.min(i,W-1)];for(let x=0;x<W;x++){t+=c[o+Math.min(x+r,W-1)];b[o+x]=t*k;t-=c[o+Math.max(x-r,0)]}}
 const t=new Float32Array(W);for(let x=0;x<W;x++)t[x]=b[x]*r;for(let i=0;i<r;i++){const o=Math.min(i,H-1)*W;for(let x=0;x<W;x++)t[x]+=b[o+x]}
@@ -123,10 +137,11 @@ if(del.length){ch=true;for(const i of del)m[i]=0;L=L.filter(i=>m[i])}}}return m}
 function run(p){const n=W*H,S=Math.max(W,H)/1800;let g=new Float32Array(n);
 for(let i=0,j=0;i<n;i++,j+=4){let v=p.red?px[j]*.85+px[j+1]*.15:px[j]*.3+px[j+1]*.59+px[j+2]*.11;v/=255;g[i]=p.invert?1-v:v}
 g=blur(g,(.6+p.smooth/100*4)*S);const f=flat(g);let m=new Uint8Array(n),st=new Uint8Array(n);
-if(p.mode=='line'){const T=.3+p.sens/100*.6;for(let i=0;i<n;i++){m[i]=f[i]<T?1:0;st[i]=f[i]<T-.1?1:0}}
+if(p.mode=='ai'){const T=.78-p.sens/100*.7;for(let i=0;i<n;i++){m[i]=ai[i]>T?1:0;st[i]=ai[i]>T+.1?1:0}}
+else if(p.mode=='line'){const T=.3+p.sens/100*.6;for(let i=0;i<n;i++){m[i]=f[i]<T?1:0;st[i]=f[i]<T-.1?1:0}}
 else{const s=(1.6+p.smooth/100*3)*S,a=blur(f,s),b=blur(f,s*2.6),t=.05*Math.pow(.06,p.sens/100);for(let i=0;i<n;i++){const d=b[i]-a[i],k=!p.hollow&&f[i]<.2;m[i]=d>t||k?1:0;st[i]=d>t*2.2||k?1:0}}
-const min=Math.round((4+Math.pow(p.clean/100,2)*1600)*S*S);comps(m,min,st);
-{const u=new Float32Array(n);for(let i=0;i<n;i++)u[i]=m[i];const v=blur(u,1.3*S);for(let i=0;i<n;i++)m[i]=v[i]>.47?1:0}
+const min=Math.round((p.mode=='ai'?.25:1)*(4+Math.pow(p.clean/100,2)*1600)*S*S);comps(m,min,st);
+{const u=new Float32Array(n);for(let i=0;i<n;i++)u[i]=m[i];const v=blur(u,(p.mode=='ai'?.7:1.3)*S);for(let i=0;i<n;i++)m[i]=v[i]>.47?1:0}
 if(p.hollow){const r=9*S,core=shrink(m,r);if(core.some(v=>v)){const sol=grow(core,r+1.5),inn=shrink(m,5*S);for(let i=0;i<n;i++)if(sol[i]&&inn[i])m[i]=0}}
 if(p.uniform){m=thin(m);comps(m,Math.round((3+p.clean*.5)*S));m=grow(m,Math.max(0,p.linePx/2-.5))}
 else if(p.thick>0)m=grow(m,p.thick*.8*S);else if(p.thick<0)m=shrink(m,-p.thick*.7*S);
@@ -136,30 +151,38 @@ comps(e,90*S);e=grow(e,1.1*S);const near=dist(m,1);for(let y=0;y<H;y++)for(let x
 for(let i=0;i<n;i++)if(st[i]==2)m[i]=1}
 else{const P=13*S,near=dist(m,1),lim=.35+k*.6;let row=0;for(let y=P/2;y<H;y+=P*.86,row++)for(let x=(row&1?P:P/2);x<W;x+=P){const i=(y|0)*W+(x|0),v=(lim-t[i])/lim;if(v<=.06||near[i]<4*S)continue;const r=P*.4*Math.sqrt(Math.min(1,v))+.4,R=Math.ceil(r);for(let j=-R;j<=R;j++)for(let q=-R;q<=R;q++){const X=(x|0)+q,Y=(y|0)+j;if(j*j+q*q<=r*r&&X>=0&&Y>=0&&X<W&&Y<H)m[Y*W+X]=1}}}}
 return m}
-onmessage=e=>{const d=e.data;if(d.px){W=d.w;H=d.h;px=d.px;return}try{const m=run(d.p);postMessage({id:d.id,m},[m.buffer])}catch(x){postMessage({id:d.id,err:String(x)})}}
+onmessage=e=>{const d=e.data;if(d.px){W=d.w;H=d.h;px=d.px;ai=null;return}if(d.ai){ai=d.ai;return}try{const m=run(d.p);postMessage({id:d.id,m},[m.buffer])}catch(x){postMessage({id:d.id,err:String(x)})}}
 </script>
 <script>
 {
 const $=i=>document.getElementById(i),cv=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
+const AI=!window.claude;
 const PRE={
+ai:{n:'Traço inteligente',h:'Uma rede neural entende a imagem e redesenha em linhas. Serve para tattoo, foto e desenho.',mode:'ai',sens:78,smooth:10,clean:20,uniform:false,thick:0,hollow:false,red:false,invert:false,shade:'none',tone:40},
 skin:{n:'Tatuagem na pele',h:'Foto de tattoo já feita. Corrige a luz e separa a tinta da pele.',mode:'line',sens:52,smooth:22,clean:35,uniform:false,thick:0,hollow:true,red:true,invert:false,shade:'none',tone:40},
 art:{n:'Desenho ou flash',h:'Papel, iPad ou flash com linha já definida.',mode:'line',sens:60,smooth:8,clean:15,uniform:false,thick:0,hollow:false,red:false,invert:false,shade:'none',tone:40},
 photo:{n:'Foto ou realismo',h:'Retrato, bicho, objeto. Tira contornos e marca a sombra com linha tracejada.',mode:'edge',sens:52,smooth:35,clean:45,uniform:false,thick:0,hollow:true,red:false,invert:false,shade:'dash',tone:45},
 fine:{n:'Fineline',h:'Reduz tudo a uma linha única no centro do traço.',mode:'line',sens:55,smooth:18,clean:30,uniform:true,thick:0,hollow:true,red:false,invert:false,shade:'none',tone:40},
 dot:{n:'Pontilhismo',h:'Contorno mais pontos: maiores no escuro, menores no claro.',mode:'edge',sens:42,smooth:35,clean:50,uniform:false,thick:0,hollow:true,red:false,invert:false,shade:'dots',tone:45}};
 const SH={none:'Sem sombra',dash:'Tracejada',dots:'Pontos'};
-let s={preset:'skin',...PRE.skin,mm:.5,cw:12,stock:'210x297',mirror:false,transp:false};
-try{const v=JSON.parse(localStorage.getItem('decalque1'));if(v&&PRE[v.preset])s={...s,...v}}catch(e){}
-let first,src,W,H,mask,fin,strokes=[],redo=[],tool=null,zoom=1,job=0,busy=false,again=false,name='decalque',dl=null;
+if(!AI)delete PRE.ai;const D0=AI?'ai':'skin';
+let s={preset:D0,...PRE[D0],det:640,mm:.5,cw:12,stock:'210x297',mirror:false,transp:false};
+try{const v=JSON.parse(localStorage.getItem('decalque3'));if(v&&PRE[v.preset])s={...s,...v}}catch(e){}
+let noSave=false,aiFor=0,first,src,W,H,mask,fin,strokes=[],redo=[],tool=null,zoom=1,job=0,busy=false,again=false,name='decalque',dl=null;
 const say=t=>$('msg').textContent=t,wk=new Worker(URL.createObjectURL(new Blob([$('wk').textContent],{type:'text/javascript'})));
 const out=$('out'),orig=$('orig'),paper=$('paper');
 const chH=()=>s.cw*H/W;
 function load(c){src=c;const M=Math.max(c.width,c.height),k=(M>1800?1800:M<1400?1400:M)/M;W=Math.max(8,Math.round(c.width*k));H=Math.max(8,Math.round(c.height*k));
 out.width=orig.width=W;out.height=orig.height=H;const x=orig.getContext('2d',{willReadFrequently:true});x.fillStyle='#fff';x.fillRect(0,0,W,H);x.imageSmoothingQuality='high';x.drawImage(c,0,0,W,H);
-const d=x.getImageData(0,0,W,H).data;wk.postMessage({px:d,w:W,h:H},[d.buffer]);mask=null;strokes=[];redo=[];fit();ui();go()}
+const d=x.getImageData(0,0,W,H).data;wk.postMessage({px:d,w:W,h:H},[d.buffer]);mask=null;aiFor=0;strokes=[];redo=[];fit();ui();go()}
 function fit(){const v=$('view'),k=Math.min((v.clientWidth-52)/W,(v.clientHeight-30)/H)*zoom;paper.style.width=W*k+'px';paper.style.height=H*k+'px';wipe()}
 function wipe(){let v=+$('cmp').value;orig.style.clipPath=`inset(0 ${100-v}% 0 0)`;$('cut').style.left=v+'%';$('cut').hidden=!v||v==100;paper.style.transform=s.mirror?'scaleX(-1)':''}
-let tm;function go(){clearTimeout(tm);tm=setTimeout(()=>{if(busy){again=true;return}busy=true;wk.postMessage({id:++job,p:{...s,linePx:s.mm/10/s.cw*W}})},60)}
+let aiBusy=false,aiId=0,aw=null;
+function askAi(){if(aiBusy)return;aiBusy=true;if(!aw){aw=new Worker(URL.createObjectURL(new Blob([$('aw').textContent],{type:'text/javascript'})));aw.onmessage=gotAi;aw.onerror=()=>gotAi({data:{id:aiId,err:'motor não abriu'}})}
+const M=Math.max(src.width,src.height),k=s.det/M,w=Math.max(16,Math.round(src.width*k/4)*4),h=Math.max(16,Math.round(src.height*k/4)*4),c=cv(w,h),x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,w,h);x.imageSmoothingQuality='high';x.drawImage(src,0,0,w,h);askAi.d=s.det;askAi.src=src;$('view').classList.add('busy');say('Preparando o motor de traço…');aw.postMessage({id:++aiId,px:x.getImageData(0,0,w,h).data,w,h,base:new URL('motor/',location.href).href})}
+function gotAi({data:d}){if(d.say){say(d.say);return}aiBusy=false;$('view').classList.remove('busy');if(d.err){if(s.mode=='ai'){Object.assign(s,PRE.photo,{preset:'photo'});noSave=true;ui();noSave=false;go();say('O traço inteligente não abriu neste aparelho ('+d.err.slice(0,80)+'). Usei o modo simples.')}return}
+if(askAi.src==src){const c=cv(d.w,d.h),x=c.getContext('2d'),im=x.createImageData(d.w,d.h);for(let i=0;i<d.out.length;i++){const v=d.out[i]*255;im.data[i*4]=im.data[i*4+1]=im.data[i*4+2]=v;im.data[i*4+3]=255}x.putImageData(im,0,0);const b=cv(W,H),y=b.getContext('2d',{willReadFrequently:true});y.imageSmoothingQuality='high';y.drawImage(c,0,0,W,H);const q=y.getImageData(0,0,W,H).data,a=new Float32Array(W*H);for(let i=0;i<a.length;i++)a[i]=1-q[i*4]/255;wk.postMessage({ai:a},[a.buffer]);aiFor=askAi.d;say('Pronto. Ajuste a quantidade de linha se quiser mais ou menos traço.')}go()}
+let tm;function go(){clearTimeout(tm);tm=setTimeout(()=>{if(s.mode=='ai'&&aiFor!=s.det){askAi();return}if(busy){again=true;return}busy=true;wk.postMessage({id:++job,p:{...s,linePx:s.mm/10/s.cw*W}})},60)}
 wk.onmessage=e=>{busy=false;if(again){again=false;go();return}if(e.data.err){say('Não consegui processar: '+e.data.err);return}if(e.data.m.length!=W*H){go();return}mask=e.data.m;paint()};
 function edits(){const c=cv(W,H),x=c.getContext('2d',{willReadFrequently:true});x.lineCap=x.lineJoin='round';for(const k of strokes){x.strokeStyle=k.t=='pen'?'#f00':'#00f';x.lineWidth=k.z;x.beginPath();k.p.forEach((q,i)=>i?x.lineTo(q[0],q[1]):x.moveTo(q[0],q[1]));if(k.p.length==1)x.lineTo(k.p[0][0]+.1,k.p[0][1]);x.stroke()}return x.getImageData(0,0,W,H).data}
 function paint(){if(!mask)return;const x=out.getContext('2d'),im=x.createImageData(W,H),d=im.data,E=strokes.length?edits():null;fin=mask.slice();
@@ -170,11 +193,12 @@ $('shade').innerHTML=Object.entries(SH).map(([k,v])=>`<button data-s="${k}">${v}
 const R=['sens','smooth','clean','mm','thick','tone'],C=['uniform','hollow','red','invert','mirror','transp'];
 function ui(){for(const r of R){$(r).value=s[r];$(r+'_o').textContent=r=='mm'?String(s.mm).replace('.',',')+' mm':s[r]}for(const c of C)$(c).checked=s[c];
 document.querySelectorAll('[data-p]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.p==s.preset));document.querySelectorAll('[data-s]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s==s.shade));
-$('pHelp').textContent=PRE[s.preset].h;$('mmL').hidden=!s.uniform;$('thickL').hidden=s.uniform;$('toneL').hidden=s.shade=='none';$('stock').value=s.stock;
-if(document.activeElement!=$('cw'))$('cw').value=+s.cw.toFixed(1);if(document.activeElement!=$('ch'))$('ch').value=+chH().toFixed(1);sheets();wipe();try{const {n,h,...v}=s;localStorage.setItem('decalque1',JSON.stringify(v))}catch(e){}}
+document.querySelectorAll('[data-d]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.d==s.det));$('detL').hidden=s.mode!='ai';$('red').parentNode.hidden=$('invert').parentNode.hidden=s.mode=='ai';$('pHelp').textContent=PRE[s.preset].h;$('mmL').hidden=!s.uniform;$('thickL').hidden=s.uniform;$('toneL').hidden=s.shade=='none';$('stock').value=s.stock;
+if(document.activeElement!=$('cw'))$('cw').value=+s.cw.toFixed(1);if(document.activeElement!=$('ch'))$('ch').value=+chH().toFixed(1);sheets();wipe();try{const {n,h,...v}=s;if(!noSave)localStorage.setItem('decalque3',JSON.stringify(v))}catch(e){}}
 for(const r of R)$(r).oninput=e=>{s[r]=+e.target.value;ui();go()};
 for(const c of C)$(c).onchange=e=>{s[c]=e.target.checked;ui();if(c!='mirror'&&c!='transp')go()};
 $('presets').onclick=e=>{const k=e.target.dataset.p;if(k){Object.assign(s,PRE[k],{preset:k});ui();go()}};
+$('det').onclick=e=>{const k=+e.target.dataset.d;if(k){s.det=k;ui();go()}};
 $('shade').onclick=e=>{const k=e.target.dataset.s;if(k){s.shade=k;ui();go()}};
 const size=v=>{if(v>=1&&v<=120){s.cw=v;ui();if(s.uniform)go()}};
 $('cw').oninput=e=>size(+e.target.value);$('ch').oninput=e=>size(+e.target.value*W/H);$('cw').onblur=$('ch').onblur=ui;$('stock').onchange=e=>{s.stock=e.target.value;ui()};

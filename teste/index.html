@@ -158,7 +158,7 @@ onmessage=e=>{const d=e.data;if(d.px){W=d.w;H=d.h;px=d.px;ai=null;return}if(d.ai
 const $=i=>document.getElementById(i),cv=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
 const AI=!window.claude;
 const PRE={
-ai:{n:'Traço inteligente',h:'Uma rede neural entende a imagem e redesenha em linhas. Serve para tattoo, foto e desenho.',mode:'ai',sens:55,smooth:10,clean:20,uniform:false,thick:0,hollow:false,red:false,invert:false,shade:'none',tone:40},
+ai:{n:'Traço inteligente',h:'Uma rede neural entende a imagem e redesenha em linhas. Serve para tattoo, foto e desenho.',mode:'ai',sens:78,smooth:10,clean:20,uniform:false,thick:0,hollow:false,red:false,invert:false,shade:'none',tone:40},
 skin:{n:'Tatuagem na pele',h:'Foto de tattoo já feita. Corrige a luz e separa a tinta da pele.',mode:'line',sens:52,smooth:22,clean:35,uniform:false,thick:0,hollow:true,red:true,invert:false,shade:'none',tone:40},
 art:{n:'Desenho ou flash',h:'Papel, iPad ou flash com linha já definida.',mode:'line',sens:60,smooth:8,clean:15,uniform:false,thick:0,hollow:false,red:false,invert:false,shade:'none',tone:40},
 photo:{n:'Foto ou realismo',h:'Retrato, bicho, objeto. Tira contornos e marca a sombra com linha tracejada.',mode:'edge',sens:52,smooth:35,clean:45,uniform:false,thick:0,hollow:true,red:false,invert:false,shade:'dash',tone:45},
@@ -166,9 +166,9 @@ fine:{n:'Fineline',h:'Reduz tudo a uma linha única no centro do traço.',mode:'
 dot:{n:'Pontilhismo',h:'Contorno mais pontos: maiores no escuro, menores no claro.',mode:'edge',sens:42,smooth:35,clean:50,uniform:false,thick:0,hollow:true,red:false,invert:false,shade:'dots',tone:45}};
 const SH={none:'Sem sombra',dash:'Tracejada',dots:'Pontos'};
 if(!AI)delete PRE.ai;const D0=AI?'ai':'skin';
-let s={preset:D0,...PRE[D0],det:1024,mm:.5,cw:12,stock:'210x297',mirror:false,transp:false};
-try{const v=JSON.parse(localStorage.getItem('decalque2'));if(v&&PRE[v.preset])s={...s,...v}}catch(e){}
-let first,src,W,H,mask,fin,strokes=[],redo=[],tool=null,zoom=1,job=0,busy=false,again=false,name='decalque',dl=null;
+let s={preset:D0,...PRE[D0],det:640,mm:.5,cw:12,stock:'210x297',mirror:false,transp:false};
+try{const v=JSON.parse(localStorage.getItem('decalque3'));if(v&&PRE[v.preset])s={...s,...v}}catch(e){}
+let noSave=false,aiFor=0,first,src,W,H,mask,fin,strokes=[],redo=[],tool=null,zoom=1,job=0,busy=false,again=false,name='decalque',dl=null;
 const say=t=>$('msg').textContent=t,wk=new Worker(URL.createObjectURL(new Blob([$('wk').textContent],{type:'text/javascript'})));
 const out=$('out'),orig=$('orig'),paper=$('paper');
 const chH=()=>s.cw*H/W;
@@ -177,10 +177,10 @@ out.width=orig.width=W;out.height=orig.height=H;const x=orig.getContext('2d',{wi
 const d=x.getImageData(0,0,W,H).data;wk.postMessage({px:d,w:W,h:H},[d.buffer]);mask=null;aiFor=0;strokes=[];redo=[];fit();ui();go()}
 function fit(){const v=$('view'),k=Math.min((v.clientWidth-52)/W,(v.clientHeight-30)/H)*zoom;paper.style.width=W*k+'px';paper.style.height=H*k+'px';wipe()}
 function wipe(){let v=+$('cmp').value;orig.style.clipPath=`inset(0 ${100-v}% 0 0)`;$('cut').style.left=v+'%';$('cut').hidden=!v||v==100;paper.style.transform=s.mirror?'scaleX(-1)':''}
-let aiFor=0,aiBusy=false,aiId=0,aw=null;
+let aiBusy=false,aiId=0,aw=null;
 function askAi(){if(aiBusy)return;aiBusy=true;if(!aw){aw=new Worker(URL.createObjectURL(new Blob([$('aw').textContent],{type:'text/javascript'})));aw.onmessage=gotAi;aw.onerror=()=>gotAi({data:{id:aiId,err:'motor não abriu'}})}
 const M=Math.max(src.width,src.height),k=s.det/M,w=Math.max(16,Math.round(src.width*k/4)*4),h=Math.max(16,Math.round(src.height*k/4)*4),c=cv(w,h),x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,w,h);x.imageSmoothingQuality='high';x.drawImage(src,0,0,w,h);askAi.d=s.det;askAi.src=src;$('view').classList.add('busy');say('Preparando o motor de traço…');aw.postMessage({id:++aiId,px:x.getImageData(0,0,w,h).data,w,h,base:new URL('../motor/',location.href).href})}
-function gotAi({data:d}){if(d.say){say(d.say);return}aiBusy=false;$('view').classList.remove('busy');if(d.err){if(s.mode=='ai'){Object.assign(s,PRE.photo,{preset:'photo'});ui();go();say('O traço inteligente não abriu neste aparelho ('+d.err.slice(0,80)+'). Usei o modo simples.')}return}
+function gotAi({data:d}){if(d.say){say(d.say);return}aiBusy=false;$('view').classList.remove('busy');if(d.err){if(s.mode=='ai'){Object.assign(s,PRE.photo,{preset:'photo'});noSave=true;ui();noSave=false;go();say('O traço inteligente não abriu neste aparelho ('+d.err.slice(0,80)+'). Usei o modo simples.')}return}
 if(askAi.src==src){const c=cv(d.w,d.h),x=c.getContext('2d'),im=x.createImageData(d.w,d.h);for(let i=0;i<d.out.length;i++){const v=d.out[i]*255;im.data[i*4]=im.data[i*4+1]=im.data[i*4+2]=v;im.data[i*4+3]=255}x.putImageData(im,0,0);const b=cv(W,H),y=b.getContext('2d',{willReadFrequently:true});y.imageSmoothingQuality='high';y.drawImage(c,0,0,W,H);const q=y.getImageData(0,0,W,H).data,a=new Float32Array(W*H);for(let i=0;i<a.length;i++)a[i]=1-q[i*4]/255;wk.postMessage({ai:a},[a.buffer]);aiFor=askAi.d;say('Pronto. Ajuste a quantidade de linha se quiser mais ou menos traço.')}go()}
 let tm;function go(){clearTimeout(tm);tm=setTimeout(()=>{if(s.mode=='ai'&&aiFor!=s.det){askAi();return}if(busy){again=true;return}busy=true;wk.postMessage({id:++job,p:{...s,linePx:s.mm/10/s.cw*W}})},60)}
 wk.onmessage=e=>{busy=false;if(again){again=false;go();return}if(e.data.err){say('Não consegui processar: '+e.data.err);return}if(e.data.m.length!=W*H){go();return}mask=e.data.m;paint()};
@@ -194,7 +194,7 @@ const R=['sens','smooth','clean','mm','thick','tone'],C=['uniform','hollow','red
 function ui(){for(const r of R){$(r).value=s[r];$(r+'_o').textContent=r=='mm'?String(s.mm).replace('.',',')+' mm':s[r]}for(const c of C)$(c).checked=s[c];
 document.querySelectorAll('[data-p]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.p==s.preset));document.querySelectorAll('[data-s]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s==s.shade));
 document.querySelectorAll('[data-d]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.d==s.det));$('detL').hidden=s.mode!='ai';$('red').parentNode.hidden=$('invert').parentNode.hidden=s.mode=='ai';$('pHelp').textContent=PRE[s.preset].h;$('mmL').hidden=!s.uniform;$('thickL').hidden=s.uniform;$('toneL').hidden=s.shade=='none';$('stock').value=s.stock;
-if(document.activeElement!=$('cw'))$('cw').value=+s.cw.toFixed(1);if(document.activeElement!=$('ch'))$('ch').value=+chH().toFixed(1);sheets();wipe();try{const {n,h,...v}=s;localStorage.setItem('decalque2',JSON.stringify(v))}catch(e){}}
+if(document.activeElement!=$('cw'))$('cw').value=+s.cw.toFixed(1);if(document.activeElement!=$('ch'))$('ch').value=+chH().toFixed(1);sheets();wipe();try{const {n,h,...v}=s;if(!noSave)localStorage.setItem('decalque3',JSON.stringify(v))}catch(e){}}
 for(const r of R)$(r).oninput=e=>{s[r]=+e.target.value;ui();go()};
 for(const c of C)$(c).onchange=e=>{s[c]=e.target.checked;ui();if(c!='mirror'&&c!='transp')go()};
 $('presets').onclick=e=>{const k=e.target.dataset.p;if(k){Object.assign(s,PRE[k],{preset:k});ui();go()}};
