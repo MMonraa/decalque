@@ -1,0 +1,5 @@
+<!DOCTYPE html><html lang="pt-BR"><meta charset="utf-8"><meta name="robots" content="noindex"><title>Teste de conexão</title><pre id="o">Testando…</pre>
+<script>
+fetch('https://generativelanguage.googleapis.com/v1beta/interactions',{method:'POST',headers:{'x-goog-api-key':'chave-invalida-de-teste','Content-Type':'application/json'},body:JSON.stringify({model:'gemini-3-pro-image',input:[{type:'text',text:'teste'}]})})
+.then(async r=>o.textContent='RESPONDEU '+r.status+'\n'+(await r.text()).slice(0,500)).catch(e=>o.textContent='BLOQUEADO '+e);
+</script></html>
