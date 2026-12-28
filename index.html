@@ -45,7 +45,7 @@ h1{font-size:28px;line-height:1.05;margin:0 auto 0 0;font-weight:700}
 <button data-tool="erase" aria-pressed="false">Borracha</button><button data-tool="pen" aria-pressed="false">Caneta</button>
 <label id="brushL" hidden>Ponta <input type="range" id="brush" min="2" max="80" value="18"></label>
 <button id="undo" disabled>Desfazer</button><button id="redo" disabled>Refazer</button>
-<button id="zo" aria-label="Diminuir zoom">−</button><button id="zi" aria-label="Aumentar zoom">+</button>
+<button id="chk" aria-pressed="false">Conferir fidelidade</button><button id="zo" aria-label="Diminuir zoom">−</button><button id="zi" aria-label="Aumentar zoom">+</button>
 </div>
 </section>
 <style>
@@ -69,7 +69,8 @@ input[type=range]{accent-color:var(--on);width:100%;min-height:30px}.tools input
 .busy #out{opacity:.25}
 </style>
 <section id="side" aria-label="Ajustes">
-<div><h2>O que é a imagem?</h2><div class="row" id="presets"></div><p id="pHelp"></p></div>
+<div><h2>Cópia fiel do original</h2><div class="row" id="presets"></div>
+<h2 style="margin-top:18px">Interpreta a imagem</h2><p style="margin:-4px 0 10px">Estes modos criam ou mudam traço.</p><div class="row" id="presets2"></div><p id="pHelp"></p></div>
 <div><h2>Traço</h2>
 <label class="sl">Quanto pegar de linha <output id="sens_o"></output><input type="range" id="sens" min="0" max="100"></label>
 <div id="detL" hidden><div style="font-size:15px;margin:12px 0 6px">Detalhe do desenho</div><div class="row" id="det"><button data-d="640">Essencial</button><button data-d="1024">Médio</button><button data-d="1536">Muito</button></div></div>
@@ -96,7 +97,7 @@ input[type=range]{accent-color:var(--on);width:100%;min-height:30px}.tools input
 <div><h3>Teste o espelho uma vez</h3><p>Depende da sua impressora, do app dela e do papel. Imprima uma palavra pequena, aplique e veja se dá para ler. Se o app já espelha, não espelhe aqui também.</p></div>
 <div><h3>Confira a escala</h3><p>Imprima o PDF em 100%, sem "ajustar à página". A régua na margem tem que medir 5 cm.</p></div>
 <div><h3>Emende as folhas</h3><p>Desenho maior que o papel sai em várias folhas com 1 cm repetido. Sobreponha essa faixa.</p></div>
-<div><h3>O que ele não faz</h3><p>Não inventa parte escondida nem corrige desenho torcido pela curva do corpo. Confira cada linha antes de usar: a decisão continua na sua mão.</p></div></div></section>
+<div><h3>O que ele não faz</h3><p>Só existe cópia fiel se o original tem traço nítido. Foto borrada, pequena ou torcida pela curva do corpo não dá para copiar com exatidão.</p></div></div></section>
 <script id="aw" type="text/plain">
 let V;const M='https://huggingface.co/rocca/informative-drawings-line-art-onnx/resolve/main/model.onnx';
 let ses,bytes,ep;const say=t=>postMessage({say:t});
@@ -170,27 +171,31 @@ comps(e,90*S);e=grow(e,1.1*S);const near=dist(m,1);for(let y=0;y<H;y++)for(let x
 for(let i=0;i<n;i++)if(st[i]==2)m[i]=1}
 else{const P=13*S,near=dist(m,1),lim=.35+k*.6;let row=0;for(let y=P/2;y<H;y+=P*.86,row++)for(let x=(row&1?P:P/2);x<W;x+=P){const i=(y|0)*W+(x|0),v=(lim-t[i])/lim;if(v<=.06||near[i]<4*S)continue;const r=P*.4*Math.sqrt(Math.min(1,v))+.4,R=Math.ceil(r);for(let j=-R;j<=R;j++)for(let q=-R;q<=R;q++){const X=(x|0)+q,Y=(y|0)+j;if(j*j+q*q<=r*r&&X>=0&&Y>=0&&X<W&&Y<H)m[Y*W+X]=1}}}}
 return m}
-onmessage=e=>{const d=e.data;if(d.px){W=d.w;H=d.h;px=d.px;ai=null;return}if(d.ai){ai=d.ai;return}try{const m=run(d.p);postMessage({id:d.id,m},[m.buffer])}catch(x){postMessage({id:d.id,err:String(x)})}}
+onmessage=e=>{const d=e.data;if(d.px){W=d.w;H=d.h;px=d.px;ai=null;return}if(d.ai){ai=d.ai;return}try{const m=run(d.p);let chk=null;if(d.p.check){const n=W*H,S=Math.max(W,H)/1800,o=new Uint8Array(n),tol=Math.max(1.5,1.6*S);
+if(d.p.mode=='color'){const T=18+d.p.sens/100*90;for(let i=0,j=0;i<n;i++,j+=4)o[i]=(d.p.invert?255-Math.min(px[j],px[j+1],px[j+2]):Math.max(px[j],px[j+1],px[j+2]))<T?1:0}
+else{const g=new Float32Array(n);for(let i=0,j=0;i<n;i++,j+=4){const v=(px[j]*.3+px[j+1]*.59+px[j+2]*.11)/255;g[i]=d.p.invert?1-v:v}const f=flat(blur(g,.6*S)),T=d.p.mode=='line'?.3+d.p.sens/100*.6:.62;for(let i=0;i<n;i++)o[i]=f[i]<T?1:0}
+const a=dist(o,1),b=dist(m,1);let add=0,mis=0,ink=0,org=0;const map=new Uint8Array(n);for(let i=0;i<n;i++){if(m[i]){ink++;if(a[i]>tol){add++;map[i]=1}}if(o[i]){org++;if(b[i]>tol){mis++;map[i]=2}}}chk={add:ink?add/ink:0,mis:org?mis/org:0,map}}
+postMessage({id:d.id,m,chk},chk?[m.buffer,chk.map.buffer]:[m.buffer])}catch(x){postMessage({id:d.id,err:String(x)})}}
 </script>
 <script>
 {
 const $=i=>document.getElementById(i),cv=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
 const AI=!window.claude;
 const PRE={
-ai:{n:'Traço inteligente',h:'Uma rede neural entende a imagem e redesenha em linhas. Serve para tattoo, foto e desenho.',mode:'ai',sens:78,smooth:10,clean:20,uniform:false,thick:0,hollow:false,red:false,invert:false,shade:'none',tone:40},
-color:{n:'Ilustração colorida',h:'Desenho, cartoon ou adesivo com contorno preto. Guarda o contorno original e marca as divisas de cor com linha fina.',mode:'color',sens:48,smooth:5,clean:12,uniform:false,thick:0,hollow:false,red:false,invert:false,shade:'thin',tone:50},
-skin:{n:'Tatuagem na pele',h:'Foto de tattoo já feita. Corrige a luz e separa a tinta da pele.',mode:'line',sens:52,smooth:22,clean:35,uniform:false,thick:0,hollow:true,red:true,invert:false,shade:'none',tone:40},
-art:{n:'Desenho ou flash',h:'Papel, iPad ou flash com linha já definida.',mode:'line',sens:60,smooth:8,clean:15,uniform:false,thick:0,hollow:false,red:false,invert:false,shade:'none',tone:40},
-photo:{n:'Foto ou realismo',h:'Retrato, bicho, objeto. Tira contornos e marca a sombra com linha tracejada.',mode:'edge',sens:52,smooth:35,clean:45,uniform:false,thick:0,hollow:true,red:false,invert:false,shade:'dash',tone:45},
-fine:{n:'Fineline',h:'Reduz tudo a uma linha única no centro do traço.',mode:'line',sens:55,smooth:18,clean:30,uniform:true,thick:0,hollow:true,red:false,invert:false,shade:'none',tone:40},
+ai:{n:'Redesenho por IA',h:'A IA redesenha a imagem em linhas. Pode criar ou perder traço: não é cópia fiel.',mode:'ai',sens:78,smooth:10,clean:20,uniform:false,thick:0,hollow:false,red:false,invert:false,shade:'none',tone:40},
+color:{n:'Ilustração colorida',h:'Desenho, cartoon ou adesivo com contorno preto. Copia o contorno original, sem acrescentar nada.',mode:'color',sens:48,smooth:5,clean:12,uniform:false,thick:0,hollow:false,red:false,invert:false,shade:'none',tone:50},
+skin:{n:'Tatuagem na pele',h:'Foto de tattoo já feita. Corrige a luz e copia só a tinta que está na pele.',mode:'line',sens:52,smooth:15,clean:30,uniform:false,thick:0,hollow:false,red:true,invert:false,shade:'none',tone:40},
+art:{n:'Desenho ou flash',h:'Papel, iPad ou flash com linha já definida. Copia o traço como está.',mode:'line',sens:60,smooth:8,clean:15,uniform:false,thick:0,hollow:false,red:false,invert:false,shade:'none',tone:40},
+photo:{n:'Foto ou realismo',h:'Para imagem sem traço desenhado, como retrato. Cria contornos a partir de luz e sombra: confira tudo.',mode:'edge',sens:52,smooth:35,clean:45,uniform:false,thick:0,hollow:true,red:false,invert:false,shade:'dash',tone:45},
+fine:{n:'Fineline',h:'Troca o traço por uma linha única no centro. Muda a espessura original.',mode:'line',sens:55,smooth:18,clean:30,uniform:true,thick:0,hollow:true,red:false,invert:false,shade:'none',tone:40},
 dot:{n:'Pontilhismo',h:'Contorno mais pontos: maiores no escuro, menores no claro.',mode:'edge',sens:42,smooth:35,clean:50,uniform:false,thick:0,hollow:true,red:false,invert:false,shade:'dots',tone:45}};
 const SH={none:'Sem sombra',thin:'Linha fina',dash:'Tracejada',dots:'Pontos'};
-if(!AI)delete PRE.ai;const D0=AI?'ai':'skin';
+if(!AI)delete PRE.ai;const D0='skin',FIEL=['color','art','skin'];
 let s={preset:D0,...PRE[D0],det:640,solo:true,mm:.5,cw:12,stock:'210x297',mirror:false,transp:false};
-try{const v=JSON.parse(localStorage.getItem('decalque4'));if(v&&PRE[v.preset])s={...s,...v}}catch(e){}
-let trim=false,noSave=false,aiFor=0,first,src,W,H,mask,fin,strokes=[],redo=[],tool=null,zoom=1,job=0,busy=false,again=false,name='decalque',dl=null;
+try{const v=JSON.parse(localStorage.getItem('decalque5'));if(v&&PRE[v.preset])s={...s,...v}}catch(e){}
+let check=false,chk=null,trim=false,noSave=false,aiFor=0,first,src,W,H,mask,fin,strokes=[],redo=[],tool=null,zoom=1,job=0,busy=false,again=false,name='decalque',dl=null;
 // reconhece ilustração de cor chapada com contorno preto
-function guess(c){const k=500/Math.max(c.width,c.height),w=Math.round(c.width*k),h=Math.round(c.height*k),t=cv(w,h),x=t.getContext('2d',{willReadFrequently:true});x.imageSmoothingEnabled=false;x.drawImage(c,0,0,w,h);const d=x.getImageData(0,0,w,h).data;let flat=0,dark=0,n=0;for(let i=0;i<d.length-w*4-4;i+=4){n++;if(Math.max(d[i],d[i+1],d[i+2])<50)dark++;let e=0;for(let q=0;q<3;q++)e=Math.max(e,Math.abs(d[i+q]-d[i+4+q]),Math.abs(d[i+q]-d[i+w*4+q]));if(e<4)flat++}return flat/n>.72&&dark/n>.015&&dark/n<.45}
+function guess(c){const k=500/Math.max(c.width,c.height),w=Math.round(c.width*k),h=Math.round(c.height*k),t=cv(w,h),x=t.getContext('2d',{willReadFrequently:true});x.imageSmoothingEnabled=false;x.drawImage(c,0,0,w,h);const d=x.getImageData(0,0,w,h).data;let flat=0,dark=0,n=0;for(let i=0;i<d.length-w*4-4;i+=4){n++;if(Math.max(d[i],d[i+1],d[i+2])<50)dark++;let e=0;for(let q=0;q<3;q++)e=Math.max(e,Math.abs(d[i+q]-d[i+4+q]),Math.abs(d[i+q]-d[i+w*4+q]));if(e<4)flat++}if(flat/n>.72&&dark/n>.015&&dark/n<.45)return'color';let w0=0;for(let i=0;i<d.length;i+=4){const a=Math.min(d[i],d[i+1],d[i+2]),b=Math.max(d[i],d[i+1],d[i+2]);if(a>165&&b-a<35)w0++}return w0/n>.5?'art':'skin'}
 const say=t=>$('msg').textContent=t,wk=new Worker(URL.createObjectURL(new Blob([$('wk').textContent],{type:'text/javascript'})));
 const out=$('out'),orig=$('orig'),paper=$('paper');
 const chH=()=>s.cw*H/W;
@@ -204,23 +209,23 @@ function askAi(){if(aiBusy)return;aiBusy=true;if(!aw){aw=new Worker(URL.createOb
 const M=Math.max(src.width,src.height),k=s.det/M,w=Math.max(16,Math.round(src.width*k/4)*4),h=Math.max(16,Math.round(src.height*k/4)*4),c=cv(w,h),x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,w,h);x.imageSmoothingQuality='high';x.drawImage(src,0,0,w,h);askAi.d=s.det;askAi.src=src;$('view').classList.add('busy');say('Preparando o motor de traço…');aw.postMessage({id:++aiId,px:x.getImageData(0,0,w,h).data,w,h,base:new URL('motor/',location.href).href})}
 function gotAi({data:d}){if(d.say){say(d.say);return}aiBusy=false;$('view').classList.remove('busy');if(d.err){if(s.mode=='ai'){Object.assign(s,PRE.photo,{preset:'photo'});noSave=true;ui();noSave=false;go();say('O traço inteligente não abriu neste aparelho ('+d.err.slice(0,80)+'). Usei o modo simples.')}return}
 if(askAi.src==src){const c=cv(d.w,d.h),x=c.getContext('2d'),im=x.createImageData(d.w,d.h);for(let i=0;i<d.out.length;i++){const v=d.out[i]*255;im.data[i*4]=im.data[i*4+1]=im.data[i*4+2]=v;im.data[i*4+3]=255}x.putImageData(im,0,0);const b=cv(W,H),y=b.getContext('2d',{willReadFrequently:true});y.imageSmoothingQuality='high';y.drawImage(c,0,0,W,H);const q=y.getImageData(0,0,W,H).data,a=new Float32Array(W*H);for(let i=0;i<a.length;i++)a[i]=1-q[i*4]/255;wk.postMessage({ai:a},[a.buffer]);aiFor=askAi.d;say('Pronto. Ajuste a quantidade de linha se quiser mais ou menos traço.')}go()}
-let tm;function go(){clearTimeout(tm);tm=setTimeout(()=>{if(s.mode=='ai'&&aiFor!=s.det){askAi();return}if(busy){again=true;return}busy=true;wk.postMessage({id:++job,p:{...s,linePx:s.mm/10/s.cw*W}})},60)}
-wk.onmessage=e=>{busy=false;if(again){again=false;go();return}if(e.data.err){say('Não consegui processar: '+e.data.err);return}if(e.data.m.length!=W*H){go();return}mask=e.data.m;if(trim){trim=false;if(s.solo&&s.mode=='color'){let a=W,b=H,c=0,d=0;for(let y=0,i=0;y<H;y++)for(let x=0;x<W;x++,i++)if(mask[i]){if(x<a)a=x;if(x>c)c=x;if(y<b)b=y;if(y>d)d=y}
-const g=Math.round(Math.max(W,H)*.012);a=Math.max(0,a-g);b=Math.max(0,b-g);c=Math.min(W,c+g);d=Math.min(H,d+g);if(c>a&&d>b&&(c-a)*(d-b)<W*H*.85){const k=src.width/W,t=cv(Math.round((c-a)*k),Math.round((d-b)*k));t.getContext('2d').drawImage(src,-a*k,-b*k);load(t);return}}}paint()};
+let tm;function go(){clearTimeout(tm);tm=setTimeout(()=>{if(s.mode=='ai'&&aiFor!=s.det){askAi();return}if(busy){again=true;return}busy=true;wk.postMessage({id:++job,p:{...s,check,linePx:s.mm/10/s.cw*W}})},60)}
+wk.onmessage=e=>{busy=false;if(again){again=false;go();return}if(e.data.err){say('Não consegui processar: '+e.data.err);return}if(e.data.m.length!=W*H){go();return}mask=e.data.m;chk=e.data.chk;if(trim){trim=false;if(s.solo&&s.mode=='color'){let a=W,b=H,c=0,d=0;for(let y=0,i=0;y<H;y++)for(let x=0;x<W;x++,i++)if(mask[i]){if(x<a)a=x;if(x>c)c=x;if(y<b)b=y;if(y>d)d=y}
+const g=Math.round(Math.max(W,H)*.012);a=Math.max(0,a-g);b=Math.max(0,b-g);c=Math.min(W,c+g);d=Math.min(H,d+g);if(c>a&&d>b&&(c-a)*(d-b)<W*H*.85){const k=src.width/W,t=cv(Math.round((c-a)*k),Math.round((d-b)*k));t.getContext('2d').drawImage(src,-a*k,-b*k);load(t);return}}}paint();if(chk){const f=v=>(v*100).toFixed(1).replace('.',',')+'%';say(`Vermelho: traço que não está no original (${f(chk.add)}). Azul: tinta do original que ficou de fora (${f(chk.mis)}).`)}};
 function edits(){const c=cv(W,H),x=c.getContext('2d',{willReadFrequently:true});x.lineCap=x.lineJoin='round';for(const k of strokes){x.strokeStyle=k.t=='pen'?'#f00':'#00f';x.lineWidth=k.z;x.beginPath();k.p.forEach((q,i)=>i?x.lineTo(q[0],q[1]):x.moveTo(q[0],q[1]));if(k.p.length==1)x.lineTo(k.p[0][0]+.1,k.p[0][1]);x.stroke()}return x.getImageData(0,0,W,H).data}
 function paint(){if(!mask)return;const x=out.getContext('2d'),im=x.createImageData(W,H),d=im.data,E=strokes.length?edits():null;fin=mask.slice();
-for(let i=0,j=0;i<fin.length;i++,j+=4){if(E&&E[j+3]>127)fin[i]=E[j]>127?1:0;if(fin[i]){d[j]=61;d[j+1]=35;d[j+2]=145;d[j+3]=255}}x.putImageData(im,0,0);$('undo').disabled=!strokes.length;$('redo').disabled=!redo.length}
+for(let i=0,j=0;i<fin.length;i++,j+=4){if(E&&E[j+3]>127)fin[i]=E[j]>127?1:0;if(fin[i]){d[j]=61;d[j+1]=35;d[j+2]=145;d[j+3]=255}if(check&&chk){const k=chk.map[i];if(k==1&&fin[i]){d[j]=230;d[j+1]=0;d[j+2]=30}else if(k==2&&!fin[i]){d[j]=0;d[j+1]=150;d[j+2]=255;d[j+3]=255}}}x.putImageData(im,0,0);$('undo').disabled=!strokes.length;$('redo').disabled=!redo.length}
 // controles
-$('presets').innerHTML=Object.entries(PRE).map(([k,v])=>`<button data-p="${k}">${v.n}</button>`).join('');
+for(const [id,f] of [['presets',true],['presets2',false]])$(id).innerHTML=Object.entries(PRE).filter(([k])=>FIEL.includes(k)==f).map(([k,v])=>`<button data-p="${k}">${v.n}</button>`).join('');
 $('shade').innerHTML=Object.entries(SH).map(([k,v])=>`<button data-s="${k}">${v}</button>`).join('');
 const R=['sens','smooth','clean','mm','thick','tone'],C=['solo','uniform','hollow','red','invert','mirror','transp'];
 function ui(){for(const r of R){$(r).value=s[r];$(r+'_o').textContent=r=='mm'?String(s.mm).replace('.',',')+' mm':s[r]}for(const c of C)$(c).checked=s[c];
 document.querySelectorAll('[data-p]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.p==s.preset));document.querySelectorAll('[data-s]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s==s.shade));
 document.querySelectorAll('[data-d]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.d==s.det));$('detL').hidden=s.mode!='ai';$('solo').parentNode.hidden=s.mode!='color';$('red').parentNode.hidden=s.mode=='ai'||s.mode=='color';$('invert').parentNode.hidden=s.mode=='ai';$('pHelp').textContent=PRE[s.preset].h;$('mmL').hidden=!s.uniform;$('thickL').hidden=s.uniform;$('toneL').hidden=s.shade=='none';$('stock').value=s.stock;
-if(document.activeElement!=$('cw'))$('cw').value=+s.cw.toFixed(1);if(document.activeElement!=$('ch'))$('ch').value=+chH().toFixed(1);sheets();wipe();try{const {n,h,...v}=s;if(!noSave)localStorage.setItem('decalque4',JSON.stringify(v))}catch(e){}}
+if(document.activeElement!=$('cw'))$('cw').value=+s.cw.toFixed(1);if(document.activeElement!=$('ch'))$('ch').value=+chH().toFixed(1);sheets();wipe();try{const {n,h,...v}=s;if(!noSave)localStorage.setItem('decalque5',JSON.stringify(v))}catch(e){}}
 for(const r of R)$(r).oninput=e=>{s[r]=+e.target.value;ui();go()};
 for(const c of C)$(c).onchange=e=>{s[c]=e.target.checked;ui();if(c!='mirror'&&c!='transp')go()};
-$('presets').onclick=e=>{const k=e.target.dataset.p;if(k){Object.assign(s,PRE[k],{preset:k});ui();go()}};
+$('presets').onclick=$('presets2').onclick=e=>{const k=e.target.dataset.p;if(k){Object.assign(s,PRE[k],{preset:k});ui();go()}};
 $('det').onclick=e=>{const k=+e.target.dataset.d;if(k){s.det=k;ui();go()}};
 $('shade').onclick=e=>{const k=e.target.dataset.s;if(k){s.shade=k;ui();go()}};
 const size=v=>{if(v>=1&&v<=120){s.cw=v;ui();if(s.uniform)go()}};
@@ -246,11 +251,12 @@ function box(){const b=cb(),t=$('box').style;$('box').hidden=false;t.left=b[0]/W
 paper.onpointerup=paper.onpointercancel=e=>{if(a0){const b=cb();a0=null;$('box').hidden=true;if(b[2]>W*.03&&b[3]>H*.03){const k=src.width/W,c=cv(Math.round(b[2]*k),Math.round(b[3]*k));c.getContext('2d').drawImage(src,-b[0]*k,-b[1]*k);pick('crop');$('cmp').value=0;load(c);say('Recortado. Confira a largura em cm antes de imprimir.')}}else if(cur){strokes.push(cur);redo=[];cur=null;paint()}};
 $('undo').onclick=()=>{redo.push(strokes.pop());paint()};$('redo').onclick=()=>{strokes.push(redo.pop());paint()};
 addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()=='z'){const b=$(e.shiftKey?'redo':'undo');if(!b.disabled){e.preventDefault();b.click()}}});
+$('chk').onclick=()=>{check=!check;$('chk').setAttribute('aria-pressed',check);if(check){$('cmp').value=0;wipe();say('Conferindo…')}else{chk=null;say('Conferência desligada.')}go()};
 $('zi').onclick=()=>{zoom=Math.min(6,zoom*1.4);fit()};$('zo').onclick=()=>{zoom=Math.max(1,zoom/1.4);fit()};
 $('rot').onclick=()=>{const c=cv(src.height,src.width),x=c.getContext('2d');x.translate(c.width,0);x.rotate(Math.PI/2);x.drawImage(src,0,0);load(c)};$('full').onclick=()=>load(first);
 // entrada
-async function take(f){if(!f)return;try{const b=await createImageBitmap(f,{imageOrientation:'from-image'}),k=Math.min(1,4000/Math.max(b.width,b.height)),c=cv(Math.round(b.width*k),Math.round(b.height*k)),x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.imageSmoothingQuality='high';x.drawImage(b,0,0,c.width,c.height);first=c;zoom=1;$('cmp').value=0;name=(f.name||'decalque').replace(/\.\w+$/,'').replace(/[^\p{L}\d ._-]/gu,'').slice(0,60)||'decalque';const il=guess(c);if(il&&s.mode!='color')Object.assign(s,PRE.color,{preset:'color'});else if(!il&&s.preset=='color')Object.assign(s,PRE[D0],{preset:D0});trim=il;load(c);
-say(Math.max(b.width,b.height)<700?'Imagem pequena: a linha vai sair imprecisa. Se der, peça uma foto maior.':il?'Reconheci uma ilustração com contorno e usei o traço original dela.':'Imagem aberta. Ela não sai do seu aparelho.')}catch(e){say('Este formato não abre aqui. Se for HEIC do iPhone, salve como JPG ou mande um print.')}}
+async function take(f){if(!f)return;try{const b=await createImageBitmap(f,{imageOrientation:'from-image'}),k=Math.min(1,4000/Math.max(b.width,b.height)),c=cv(Math.round(b.width*k),Math.round(b.height*k)),x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.imageSmoothingQuality='high';x.drawImage(b,0,0,c.width,c.height);first=c;zoom=1;$('cmp').value=0;name=(f.name||'decalque').replace(/\.\w+$/,'').replace(/[^\p{L}\d ._-]/gu,'').slice(0,60)||'decalque';const gk=guess(c),il=gk=='color';Object.assign(s,PRE[gk],{preset:gk});trim=il;load(c);
+say(Math.max(b.width,b.height)<700?'Imagem pequena: a linha vai sair imprecisa. Se der, peça uma foto maior.':'Modo escolhido: '+PRE[gk].n+'. Se não for isso, troque ao lado.')}catch(e){say('Este formato não abre aqui. Se for HEIC do iPhone, salve como JPG ou mande um print.')}}
 $('open').onclick=()=>$('file').click();$('file').onchange=e=>{take(e.target.files[0]);e.target.value=''};
 addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e.preventDefault();take(e.dataTransfer.files[0])});addEventListener('paste',e=>{const f=[...e.clipboardData.files].find(f=>f.type.startsWith('image/'));if(f)take(f)});
 // saída
