@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="robots" content="noindex"><title>Decalque de tatuagem</title>
+<meta name="claude:search" content="Ferramenta para tatuador que transforma foto ou desenho em estêncil preto e branco pronto para papel hectográfico. A pessoa abre a imagem, escolhe um estilo, ajusta traço e sombra, retoca com caneta e borracha, define o tamanho em cm e baixa PNG 300 dpi ou PDF dividido em folhas. Visual em violeta de decalque, papel branco e amarelo. Também: tattoo stencil maker, gerador de estêncil.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#17102e);--ink:light-dark(#1c1238,#f3efff);--soft:light-dark(#5b5177,#bdb2dc);--line:light-dark(#d9d2ec,#40346a);--desk:light-dark(#3d2391,#2a1768);--field:light-dark(#f3f0fb,#231945);--on:light-dark(#3d2391,#ffd63d);--onink:light-dark(#fff,#1c1238);--y:#ffd63d}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Familjen Grotesk",system-ui,sans-serif;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+button{min-height:44px;padding:8px 14px;border:1px solid var(--line);border-radius:6px;background:var(--bg);cursor:pointer;font-weight:500}
+button[aria-pressed=true]{background:var(--on);color:var(--onink);border-color:var(--on)}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid #ff5fa2;outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+main{display:grid;grid-template-columns:minmax(0,1fr) 380px;min-height:100vh}
+#desk{background:var(--desk);color:#fff;display:flex;flex-direction:column;position:sticky;top:0;height:100vh}
+#desk header{display:flex;gap:10px 16px;align-items:center;flex-wrap:wrap;padding:14px 20px}
+h1{font-size:28px;line-height:1.05;margin:0 auto 0 0;font-weight:700}
+.main{background:var(--y);color:#1c1238;border-color:var(--y);font-weight:700}
+#view{flex:1;overflow:auto;display:grid;place-items:safe center;padding:4px 20px 14px;min-height:0}
+#paper{position:relative;background:#fff;box-shadow:10px 10px 0 var(--y);line-height:0;user-select:none;-webkit-user-select:none}
+#paper canvas{width:100%;height:100%;display:block}
+#orig{position:absolute;inset:0}
+#cut{position:absolute;top:0;bottom:0;width:3px;margin-left:-1px;background:#ff5fa2;pointer-events:none}
+#box{position:absolute;border:2px dashed #ff5fa2;background:#ff5fa233;pointer-events:none}
+.tools{display:flex;gap:8px;flex-wrap:wrap;padding:12px 20px;background:#1c1238;align-items:center}
+.tools button{background:transparent;border-color:#7663b8;color:#fff;padding:8px 12px}
+.tools button[aria-pressed=true]{background:var(--y);color:#1c1238;border-color:var(--y)}
+.tools label{display:flex;gap:8px;align-items:center;flex:1 1 170px;font-size:15px}
+#msg{margin:0;padding:0 20px 10px;font-size:15px;min-height:32px}
+</style>
+<main>
+<section id="desk" aria-label="Mesa">
+<header><h1>Decalque</h1><button id="open" class="main">Abrir foto ou desenho</button><input type="file" id="file" accept="image/*" hidden></header>
+<div id="view"><div id="paper"><canvas id="out"></canvas><canvas id="orig"></canvas><div id="cut"></div><div id="box" hidden></div></div></div>
+<p id="msg" role="status">Exemplo desenhado para demonstração. Abra, arraste ou cole a sua imagem.</p>
+<div class="tools">
+<label>Original <input type="range" id="cmp" min="0" max="100" value="35" aria-label="Comparar com o original"></label>
+<button data-tool="erase" aria-pressed="false">Borracha</button><button data-tool="pen" aria-pressed="false">Caneta</button>
+<label id="brushL" hidden>Ponta <input type="range" id="brush" min="2" max="80" value="18"></label>
+<button id="undo" disabled>Desfazer</button><button id="redo" disabled>Refazer</button>
+<button id="zo" aria-label="Diminuir zoom">−</button><button id="zi" aria-label="Aumentar zoom">+</button>
+</div>
+</section>
+<style>
+#side{padding:20px 22px 32px;display:grid;gap:24px;align-content:start}
+#side h2{font-size:19px;line-height:1.2;margin:0 0 10px}
+#side p{margin:8px 0 0;font-size:14.5px;color:var(--soft)}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row button{flex:1 1 auto}
+.sl{display:grid;grid-template-columns:1fr auto;gap:0 8px;margin-top:10px;font-size:15px}.sl input{grid-column:1/-1;width:100%;height:30px;margin:0}
+input[type=range]{accent-color:var(--on);width:100%;min-height:30px}.tools input[type=range]{accent-color:var(--y)}
+.ck{display:flex;gap:10px;align-items:center;min-height:44px}.ck input{width:22px;height:22px;accent-color:var(--on);flex:none}
+.nums{display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:10px}.nums label{font-size:14.5px}
+.nums input,.nums select{display:block;width:100%;min-height:44px;font-size:16px;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--field)}
+#sheets{display:flex;gap:16px;align-items:center;margin-top:14px;padding:14px;background:var(--field)}
+#sheets svg{width:96px;height:112px;flex:none}#sheets b{font-size:26px;line-height:1.1;display:block}
+.big{width:100%;min-height:52px}
+#tips{background:var(--y);color:#1c1238;padding:clamp(28px,4vw,56px) max(5vw,20px)}
+#tips>div{max-width:1200px;margin:auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:20px 40px}
+#tips h2{font-size:32px;line-height:1.05;margin:0;grid-column:1/-1}#tips h3{margin:0 0 4px;font-size:19px}#tips p{margin:0}
+@media(max-width:860px){main{display:block}#desk{position:relative;height:auto}#view{height:min(58vh,110vw);flex:none}}
+@media(max-width:600px){#desk header,.tools{padding-inline:16px}#side{padding-inline:16px}}
+.busy #out{opacity:.25}
+</style>
+<section id="side" aria-label="Ajustes">
+<div><h2>O que é a imagem?</h2><div class="row" id="presets"></div><p id="pHelp"></p></div>
+<div><h2>Traço</h2>
+<label class="sl">Quanto pegar de linha <output id="sens_o"></output><input type="range" id="sens" min="0" max="100"></label>
+<div id="detL" hidden><div style="font-size:15px;margin:12px 0 6px">Detalhe do desenho</div><div class="row" id="det"><button data-d="640">Essencial</button><button data-d="1024">Médio</button><button data-d="1536">Muito</button></div></div>
+<label class="sl">Suavizar textura e ruído <output id="smooth_o"></output><input type="range" id="smooth" min="0" max="100"></label>
+<label class="sl">Limpar sujeira solta <output id="clean_o"></output><input type="range" id="clean" min="0" max="100"></label>
+<label class="ck"><input type="checkbox" id="uniform"> Linha com espessura única</label>
+<label class="sl" id="mmL">Espessura da linha <output id="mm_o"></output><input type="range" id="mm" min="0.2" max="2" step="0.1"></label>
+<label class="sl" id="thickL">Afinar ou engrossar <output id="thick_o"></output><input type="range" id="thick" min="-3" max="8"></label>
+<label class="ck"><input type="checkbox" id="hollow"> Preto chapado vira só contorno</label>
+<label class="ck"><input type="checkbox" id="red"> Ignorar vermelhidão da pele (apaga tinta vermelha)</label>
+<label class="ck"><input type="checkbox" id="invert"> Desenho claro em fundo escuro</label></div>
+<div><h2>Sombra</h2><div class="row" id="shade"></div>
+<label class="sl" id="toneL">Quanto marcar de sombra <output id="tone_o"></output><input type="range" id="tone" min="0" max="100"></label></div>
+<div><h2>Enquadrar</h2><div class="row"><button id="crop" aria-pressed="false">Recortar</button><button id="rot">Girar 90°</button><button id="full">Voltar ao inteiro</button></div></div>
+<div><h2>Tamanho na pele</h2><div class="nums"><label>Largura, cm<input id="cw" type="number" min="1" max="120" step="0.5" inputmode="decimal"></label><label>Altura, cm<input id="ch" type="number" min="1" max="120" step="0.5" inputmode="decimal"></label><label>Papel<select id="stock"><option value="210x297">A4</option><option value="215.9x279.4">Carta</option><option value="215.9x355.6">Ofício (legal)</option></select></label></div>
+<label class="ck"><input type="checkbox" id="mirror"> Espelhar</label>
+<div id="sheets"><svg id="tile" aria-hidden="true"></svg><div><b id="nS"></b><span id="nT"></span></div></div></div>
+<div class="row"><button id="pdf" class="main big">Baixar PDF em tamanho real</button><button id="png" class="big">Baixar PNG 300 dpi</button><label class="ck"><input type="checkbox" id="transp"> PNG com fundo transparente</label>
+<p style="flex-basis:100%">O arquivo sai em preto puro. O violeta é só na tela.</p></div>
+</section>
+</main>
+<section id="tips"><div><h2>Antes de passar para a pele</h2>
+<div><h3>Teste o espelho uma vez</h3><p>Depende da sua impressora, do app dela e do papel. Imprima uma palavra pequena, aplique e veja se dá para ler. Se o app já espelha, não espelhe aqui também.</p></div>
+<div><h3>Confira a escala</h3><p>Imprima o PDF em 100%, sem "ajustar à página". A régua na margem tem que medir 5 cm.</p></div>
+<div><h3>Emende as folhas</h3><p>Desenho maior que o papel sai em várias folhas com 1 cm repetido. Sobreponha essa faixa.</p></div>
+<div><h3>O que ele não faz</h3><p>Não inventa parte escondida nem corrige desenho torcido pela curva do corpo. Confira cada linha antes de usar: a decisão continua na sua mão.</p></div></div></section>
+<script id="aw" type="text/plain">
+const V='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/',M='https://huggingface.co/rocca/informative-drawings-line-art-onnx/resolve/main/model.onnx';
+let ses,bytes,ep;const say=t=>postMessage({say:t});
+async function model(){if(bytes)return bytes;let c=null;try{c=await caches.open('decalque-modelo');const h=await c.match(M);if(h)return bytes=new Uint8Array(await h.arrayBuffer())}catch(e){}
+const r=await fetch(M);if(!r.ok)throw Error('modelo '+r.status);const rd=r.body.getReader(),q=[];let n=0;for(;;){const{done,value}=await rd.read();if(done)break;q.push(value);n+=value.length;say('Baixando o motor de traço, só na primeira vez: '+(n/1e6).toFixed(0)+' de 17 MB')}
+bytes=new Uint8Array(await new Blob(q).arrayBuffer());try{await c.put(M,new Response(bytes.slice()))}catch(e){}return bytes}
+async function open(gpu){const b=await model();if(!self.ort){importScripts(V+'ort.webgpu.min.js');ort.env.wasm.wasmPaths=V;ort.env.wasm.numThreads=1}ep=gpu?'webgpu':'wasm';ses=await ort.InferenceSession.create(b.slice(),{executionProviders:[ep]})}
+onmessage=async e=>{const {id,px,w,h}=e.data,run=async()=>{const n=w*h,x=new Float32Array(n*3);for(let i=0;i<n;i++){x[i]=px[i*4]/255;x[n+i]=px[i*4+1]/255;x[2*n+i]=px[i*4+2]/255}
+say(ep=='wasm'?'Desenhando o traço… sem placa de vídeo pode levar até 1 minuto.':'Desenhando o traço…');const o=await ses.run({[ses.inputNames[0]]:new ort.Tensor('float32',x,[1,3,h,w])}),t=o[ses.outputNames[0]];postMessage({id,out:t.data.slice(),w:t.dims[3],h:t.dims[2],ep})};
+try{if(!ses){let gpu=false;try{gpu=!!(await navigator.gpu?.requestAdapter())}catch(x){}try{await open(gpu)}catch(x){if(!gpu)throw x;await open(false)}}
+try{await run()}catch(x){if(ep!='webgpu')throw x;await open(false);await run()}}catch(x){postMessage({id,err:String(x&&x.message||x)})}};
+</script>
+<script id="wk" type="text/plain">
+let W,H,px,ai;
+function blur(a,s){const n=W*H;let r=Math.round(Math.sqrt(4*s*s+1)/2-.5);if(s<=0)return a.slice();if(r<1)r=1;let b=new Float32Array(n),c=a.slice();const k=1/(2*r+1);
+for(let p=0;p<(s<1?1:3);p++){for(let y=0;y<H;y++){const o=y*W;let t=c[o]*r;for(let i=0;i<r;i++)t+=c[o+Math.min(i,W-1)];for(let x=0;x<W;x++){t+=c[o+Math.min(x+r,W-1)];b[o+x]=t*k;t-=c[o+Math.max(x-r,0)]}}
+const t=new Float32Array(W);for(let x=0;x<W;x++)t[x]=b[x]*r;for(let i=0;i<r;i++){const o=Math.min(i,H-1)*W;for(let x=0;x<W;x++)t[x]+=b[o+x]}
+for(let y=0;y<H;y++){const o=y*W,q=Math.min(y+r,H-1)*W,u=Math.max(y-r,0)*W;for(let x=0;x<W;x++){t[x]+=b[q+x];c[o+x]=t[x]*k;t[x]-=b[u+x]}}}return c}
+function flat(g){ // divide pela luz local: tira sombra do ambiente e curva do corpo
+const b=Math.max(4,Math.round(Math.max(W,H)/110)),cw=Math.ceil(W/b),ch=Math.ceil(H/b),m=new Float32Array(cw*ch);
+for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=(y/b|0)*cw+(x/b|0),v=g[y*W+x];if(v>m[i])m[i]=v}
+const hi=Float32Array.from(m).sort()[Math.floor(m.length*.8)],R=6,e=new Float32Array(cw*ch),f=new Float32Array(cw*ch);
+for(let y=0;y<ch;y++)for(let x=0;x<cw;x++){let v=0;for(let j=-R;j<=R;j++)for(let i=-R;i<=R;i++){const Y=y+j,X=x+i;if(Y>=0&&X>=0&&Y<ch&&X<cw&&m[Y*cw+X]>v)v=m[Y*cw+X]}e[y*cw+x]=Math.max(v,hi*.55,.05)}
+for(let y=0;y<ch;y++)for(let x=0;x<cw;x++){let s=0,n=0;for(let j=-R;j<=R;j++)for(let i=-R;i<=R;i++){const Y=y+j,X=x+i;if(Y>=0&&X>=0&&Y<ch&&X<cw){s+=e[Y*cw+X];n++}}f[y*cw+x]=s/n}
+const o=new Float32Array(W*H);for(let y=0;y<H;y++){const v=Math.min(ch-1,Math.max(0,(y+.5)/b-.5)),y0=v|0,y1=Math.min(ch-1,y0+1),fy=v-y0;for(let x=0;x<W;x++){const u=Math.min(cw-1,Math.max(0,(x+.5)/b-.5)),x0=u|0,x1=Math.min(cw-1,x0+1),fx=u-x0;
+const l=(f[y0*cw+x0]*(1-fx)+f[y0*cw+x1]*fx)*(1-fy)+(f[y1*cw+x0]*(1-fx)+f[y1*cw+x1]*fx)*fy;o[y*W+x]=Math.min(1,g[y*W+x]/l)}}return o}
+function comps(m,min,strong){const n=W*H,seen=new Uint8Array(n),q=new Int32Array(n);for(let i=0;i<n;i++)if(m[i]&&!seen[i]){let a=0,z=1,ok=!strong;q[0]=i;seen[i]=1;while(a<z){const p=q[a++],x=p%W,y=(p/W)|0;if(strong&&strong[p])ok=true;
+for(let j=-1;j<2;j++)for(let k=-1;k<2;k++){const X=x+k,Y=y+j;if(X<0||Y<0||X>=W||Y>=H)continue;const t=Y*W+X;if(m[t]&&!seen[t]){seen[t]=1;q[z++]=t}}}
+if(!ok||z<min)for(let k=0;k<z;k++)m[q[k]]=0}return m}
+function dist(m,v){const n=W*H,d=new Float32Array(n),A=1,B=1.414;for(let i=0;i<n;i++)d[i]=m[i]==v?0:1e6;
+for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;let c=d[i];if(!c)continue;if(x)c=Math.min(c,d[i-1]+A);if(y){c=Math.min(c,d[i-W]+A);if(x)c=Math.min(c,d[i-W-1]+B);if(x<W-1)c=Math.min(c,d[i-W+1]+B)}d[i]=c}
+for(let y=H-1;y>=0;y--)for(let x=W-1;x>=0;x--){const i=y*W+x;let c=d[i];if(!c)continue;if(x<W-1)c=Math.min(c,d[i+1]+A);if(y<H-1){c=Math.min(c,d[i+W]+A);if(x)c=Math.min(c,d[i+W-1]+B);if(x<W-1)c=Math.min(c,d[i+W+1]+B)}d[i]=c}return d}
+function grow(m,r){const d=dist(m,1),o=new Uint8Array(m.length);for(let i=0;i<o.length;i++)o[i]=d[i]<=r?1:0;return o}
+function shrink(m,r){const d=dist(m,0),o=new Uint8Array(m.length);for(let i=0;i<o.length;i++)o[i]=d[i]>r?1:0;return o}
+function thin(m){for(let x=0;x<W;x++)m[x]=m[(H-1)*W+x]=0;for(let y=0;y<H;y++)m[y*W]=m[y*W+W-1]=0;
+let L=[];for(let i=0;i<m.length;i++)if(m[i])L.push(i);let ch=true,g=0;while(ch&&g++<80){ch=false;for(let s=0;s<2;s++){const del=[];for(const i of L){const a=m[i-W],b=m[i-W+1],c=m[i+1],d=m[i+W+1],e=m[i+W],f=m[i+W-1],h=m[i-1],k=m[i-W-1],n=a+b+c+d+e+f+h+k;if(n<2||n>6)continue;
+const t=(!a&b)+(!b&c)+(!c&d)+(!d&e)+(!e&f)+(!f&h)+(!h&k)+(!k&a);if(t!=1)continue;if(s?(a&c&h)||(a&e&h):(a&c&e)||(c&e&h))continue;del.push(i)}
+if(del.length){ch=true;for(const i of del)m[i]=0;L=L.filter(i=>m[i])}}}return m}
+function run(p){const n=W*H,S=Math.max(W,H)/1800;let g=new Float32Array(n);
+for(let i=0,j=0;i<n;i++,j+=4){let v=p.red?px[j]*.85+px[j+1]*.15:px[j]*.3+px[j+1]*.59+px[j+2]*.11;v/=255;g[i]=p.invert?1-v:v}
+g=blur(g,(.6+p.smooth/100*4)*S);const f=flat(g);let m=new Uint8Array(n),st=new Uint8Array(n);
+if(p.mode=='ai'){const T=.78-p.sens/100*.7;for(let i=0;i<n;i++){m[i]=ai[i]>T?1:0;st[i]=ai[i]>T+.1?1:0}}
+else if(p.mode=='line'){const T=.3+p.sens/100*.6;for(let i=0;i<n;i++){m[i]=f[i]<T?1:0;st[i]=f[i]<T-.1?1:0}}
+else{const s=(1.6+p.smooth/100*3)*S,a=blur(f,s),b=blur(f,s*2.6),t=.05*Math.pow(.06,p.sens/100);for(let i=0;i<n;i++){const d=b[i]-a[i],k=!p.hollow&&f[i]<.2;m[i]=d>t||k?1:0;st[i]=d>t*2.2||k?1:0}}
+const min=Math.round((p.mode=='ai'?.25:1)*(4+Math.pow(p.clean/100,2)*1600)*S*S);comps(m,min,st);
+{const u=new Float32Array(n);for(let i=0;i<n;i++)u[i]=m[i];const v=blur(u,(p.mode=='ai'?.7:1.3)*S);for(let i=0;i<n;i++)m[i]=v[i]>.47?1:0}
+if(p.hollow){const r=9*S,core=shrink(m,r);if(core.some(v=>v)){const sol=grow(core,r+1.5),inn=shrink(m,5*S);for(let i=0;i<n;i++)if(sol[i]&&inn[i])m[i]=0}}
+if(p.uniform){m=thin(m);comps(m,Math.round((3+p.clean*.5)*S));m=grow(m,Math.max(0,p.linePx/2-.5))}
+else if(p.thick>0)m=grow(m,p.thick*.8*S);else if(p.thick<0)m=shrink(m,-p.thick*.7*S);
+if(p.shade!='none'){const t=blur(f,(p.shade=='dots'?4:9)*S),k=p.tone/100;
+if(p.shade=='dash'){const lv=[.2+k*.3,.42+k*.42],d=Math.max(3,Math.round(8*S));for(const L of lv){let e=new Uint8Array(n);for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){const i=y*W+x;if(t[i]<L&&(t[i-1]>=L||t[i+1]>=L||t[i-W]>=L||t[i+W]>=L))e[i]=1}
+comps(e,90*S);e=grow(e,1.1*S);const near=dist(m,1);for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;if(e[i]&&near[i]>5*S&&((x/d|0)+(y/d|0))&1)st[i]=2}}
+for(let i=0;i<n;i++)if(st[i]==2)m[i]=1}
+else{const P=13*S,near=dist(m,1),lim=.35+k*.6;let row=0;for(let y=P/2;y<H;y+=P*.86,row++)for(let x=(row&1?P:P/2);x<W;x+=P){const i=(y|0)*W+(x|0),v=(lim-t[i])/lim;if(v<=.06||near[i]<4*S)continue;const r=P*.4*Math.sqrt(Math.min(1,v))+.4,R=Math.ceil(r);for(let j=-R;j<=R;j++)for(let q=-R;q<=R;q++){const X=(x|0)+q,Y=(y|0)+j;if(j*j+q*q<=r*r&&X>=0&&Y>=0&&X<W&&Y<H)m[Y*W+X]=1}}}}
+return m}
+onmessage=e=>{const d=e.data;if(d.px){W=d.w;H=d.h;px=d.px;ai=null;return}if(d.ai){ai=d.ai;return}try{const m=run(d.p);postMessage({id:d.id,m},[m.buffer])}catch(x){postMessage({id:d.id,err:String(x)})}}
+</script>
+<script>
+{
+const $=i=>document.getElementById(i),cv=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
+const AI=!window.claude;
+const PRE={
+ai:{n:'Traço inteligente',h:'Uma rede neural entende a imagem e redesenha em linhas. Serve para tattoo, foto e desenho.',mode:'ai',sens:55,smooth:10,clean:20,uniform:false,thick:0,hollow:false,red:false,invert:false,shade:'none',tone:40},
+skin:{n:'Tatuagem na pele',h:'Foto de tattoo já feita. Corrige a luz e separa a tinta da pele.',mode:'line',sens:52,smooth:22,clean:35,uniform:false,thick:0,hollow:true,red:true,invert:false,shade:'none',tone:40},
+art:{n:'Desenho ou flash',h:'Papel, iPad ou flash com linha já definida.',mode:'line',sens:60,smooth:8,clean:15,uniform:false,thick:0,hollow:false,red:false,invert:false,shade:'none',tone:40},
+photo:{n:'Foto ou realismo',h:'Retrato, bicho, objeto. Tira contornos e marca a sombra com linha tracejada.',mode:'edge',sens:52,smooth:35,clean:45,uniform:false,thick:0,hollow:true,red:false,invert:false,shade:'dash',tone:45},
+fine:{n:'Fineline',h:'Reduz tudo a uma linha única no centro do traço.',mode:'line',sens:55,smooth:18,clean:30,uniform:true,thick:0,hollow:true,red:false,invert:false,shade:'none',tone:40},
+dot:{n:'Pontilhismo',h:'Contorno mais pontos: maiores no escuro, menores no claro.',mode:'edge',sens:42,smooth:35,clean:50,uniform:false,thick:0,hollow:true,red:false,invert:false,shade:'dots',tone:45}};
+const SH={none:'Sem sombra',dash:'Tracejada',dots:'Pontos'};
+if(!AI)delete PRE.ai;const D0=AI?'ai':'skin';
+let s={preset:D0,...PRE[D0],det:1024,mm:.5,cw:12,stock:'210x297',mirror:false,transp:false};
+try{const v=JSON.parse(localStorage.getItem('decalque2'));if(v&&PRE[v.preset])s={...s,...v}}catch(e){}
+let first,src,W,H,mask,fin,strokes=[],redo=[],tool=null,zoom=1,job=0,busy=false,again=false,name='decalque',dl=null;
+const say=t=>$('msg').textContent=t,wk=new Worker(URL.createObjectURL(new Blob([$('wk').textContent],{type:'text/javascript'})));
+const out=$('out'),orig=$('orig'),paper=$('paper');
+const chH=()=>s.cw*H/W;
+function load(c){src=c;const M=Math.max(c.width,c.height),k=(M>1800?1800:M<1400?1400:M)/M;W=Math.max(8,Math.round(c.width*k));H=Math.max(8,Math.round(c.height*k));
+out.width=orig.width=W;out.height=orig.height=H;const x=orig.getContext('2d',{willReadFrequently:true});x.fillStyle='#fff';x.fillRect(0,0,W,H);x.imageSmoothingQuality='high';x.drawImage(c,0,0,W,H);
+const d=x.getImageData(0,0,W,H).data;wk.postMessage({px:d,w:W,h:H},[d.buffer]);mask=null;aiFor=0;strokes=[];redo=[];fit();ui();go()}
+function fit(){const v=$('view'),k=Math.min((v.clientWidth-52)/W,(v.clientHeight-30)/H)*zoom;paper.style.width=W*k+'px';paper.style.height=H*k+'px';wipe()}
+function wipe(){let v=+$('cmp').value;orig.style.clipPath=`inset(0 ${100-v}% 0 0)`;$('cut').style.left=v+'%';$('cut').hidden=!v||v==100;paper.style.transform=s.mirror?'scaleX(-1)':''}
+let aiFor=0,aiBusy=false,aiId=0,aw=null;
+function askAi(){if(aiBusy)return;aiBusy=true;if(!aw){aw=new Worker(URL.createObjectURL(new Blob([$('aw').textContent],{type:'text/javascript'})));aw.onmessage=gotAi;aw.onerror=()=>gotAi({data:{id:aiId,err:'motor não abriu'}})}
+const M=Math.max(src.width,src.height),k=s.det/M,w=Math.max(16,Math.round(src.width*k/4)*4),h=Math.max(16,Math.round(src.height*k/4)*4),c=cv(w,h),x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,w,h);x.imageSmoothingQuality='high';x.drawImage(src,0,0,w,h);askAi.d=s.det;askAi.src=src;$('view').classList.add('busy');say('Preparando o motor de traço…');aw.postMessage({id:++aiId,px:x.getImageData(0,0,w,h).data,w,h})}
+function gotAi({data:d}){if(d.say){say(d.say);return}aiBusy=false;$('view').classList.remove('busy');if(d.err){if(s.mode=='ai'){Object.assign(s,PRE.photo,{preset:'photo'});ui();go();say('O traço inteligente não abriu neste aparelho ('+d.err.slice(0,80)+'). Usei o modo simples.')}return}
+if(askAi.src==src){const c=cv(d.w,d.h),x=c.getContext('2d'),im=x.createImageData(d.w,d.h);for(let i=0;i<d.out.length;i++){const v=d.out[i]*255;im.data[i*4]=im.data[i*4+1]=im.data[i*4+2]=v;im.data[i*4+3]=255}x.putImageData(im,0,0);const b=cv(W,H),y=b.getContext('2d',{willReadFrequently:true});y.imageSmoothingQuality='high';y.drawImage(c,0,0,W,H);const q=y.getImageData(0,0,W,H).data,a=new Float32Array(W*H);for(let i=0;i<a.length;i++)a[i]=1-q[i*4]/255;wk.postMessage({ai:a},[a.buffer]);aiFor=askAi.d;say('Pronto. Ajuste a quantidade de linha se quiser mais ou menos traço.')}go()}
+let tm;function go(){clearTimeout(tm);tm=setTimeout(()=>{if(s.mode=='ai'&&aiFor!=s.det){askAi();return}if(busy){again=true;return}busy=true;wk.postMessage({id:++job,p:{...s,linePx:s.mm/10/s.cw*W}})},60)}
+wk.onmessage=e=>{busy=false;if(again){again=false;go();return}if(e.data.err){say('Não consegui processar: '+e.data.err);return}if(e.data.m.length!=W*H){go();return}mask=e.data.m;paint()};
+function edits(){const c=cv(W,H),x=c.getContext('2d',{willReadFrequently:true});x.lineCap=x.lineJoin='round';for(const k of strokes){x.strokeStyle=k.t=='pen'?'#f00':'#00f';x.lineWidth=k.z;x.beginPath();k.p.forEach((q,i)=>i?x.lineTo(q[0],q[1]):x.moveTo(q[0],q[1]));if(k.p.length==1)x.lineTo(k.p[0][0]+.1,k.p[0][1]);x.stroke()}return x.getImageData(0,0,W,H).data}
+function paint(){if(!mask)return;const x=out.getContext('2d'),im=x.createImageData(W,H),d=im.data,E=strokes.length?edits():null;fin=mask.slice();
+for(let i=0,j=0;i<fin.length;i++,j+=4){if(E&&E[j+3]>127)fin[i]=E[j]>127?1:0;if(fin[i]){d[j]=61;d[j+1]=35;d[j+2]=145;d[j+3]=255}}x.putImageData(im,0,0);$('undo').disabled=!strokes.length;$('redo').disabled=!redo.length}
+// controles
+$('presets').innerHTML=Object.entries(PRE).map(([k,v])=>`<button data-p="${k}">${v.n}</button>`).join('');
+$('shade').innerHTML=Object.entries(SH).map(([k,v])=>`<button data-s="${k}">${v}</button>`).join('');
+const R=['sens','smooth','clean','mm','thick','tone'],C=['uniform','hollow','red','invert','mirror','transp'];
+function ui(){for(const r of R){$(r).value=s[r];$(r+'_o').textContent=r=='mm'?String(s.mm).replace('.',',')+' mm':s[r]}for(const c of C)$(c).checked=s[c];
+document.querySelectorAll('[data-p]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.p==s.preset));document.querySelectorAll('[data-s]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s==s.shade));
+document.querySelectorAll('[data-d]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.d==s.det));$('detL').hidden=s.mode!='ai';$('red').parentNode.hidden=$('invert').parentNode.hidden=s.mode=='ai';$('pHelp').textContent=PRE[s.preset].h;$('mmL').hidden=!s.uniform;$('thickL').hidden=s.uniform;$('toneL').hidden=s.shade=='none';$('stock').value=s.stock;
+if(document.activeElement!=$('cw'))$('cw').value=+s.cw.toFixed(1);if(document.activeElement!=$('ch'))$('ch').value=+chH().toFixed(1);sheets();wipe();try{const {n,h,...v}=s;localStorage.setItem('decalque2',JSON.stringify(v))}catch(e){}}
+for(const r of R)$(r).oninput=e=>{s[r]=+e.target.value;ui();go()};
+for(const c of C)$(c).onchange=e=>{s[c]=e.target.checked;ui();if(c!='mirror'&&c!='transp')go()};
+$('presets').onclick=e=>{const k=e.target.dataset.p;if(k){Object.assign(s,PRE[k],{preset:k});ui();go()}};
+$('det').onclick=e=>{const k=+e.target.dataset.d;if(k){s.det=k;ui();go()}};
+$('shade').onclick=e=>{const k=e.target.dataset.s;if(k){s.shade=k;ui();go()}};
+const size=v=>{if(v>=1&&v<=120){s.cw=v;ui();if(s.uniform)go()}};
+$('cw').oninput=e=>size(+e.target.value);$('ch').oninput=e=>size(+e.target.value*W/H);$('cw').onblur=$('ch').onblur=ui;$('stock').onchange=e=>{s.stock=e.target.value;ui()};
+$('cmp').oninput=wipe;
+// folhas: margem 10 mm, sobreposição 10 mm
+const MG=10,OV=10;
+function plan(){const [a,b]=s.stock.split('x').map(Number),w=s.cw*10,h=chH()*10,t=(pw,ph)=>{const uw=pw-2*MG,uh=ph-2*MG,n=(L,u)=>L<=u+.01?1:Math.ceil((L-OV)/(u-OV)-.001);return{pw,ph,uw,uh,c:n(w,uw),r:n(h,uh),w,h}},p=t(a,b),l=t(b,a);return l.c*l.r<p.c*p.r?l:p}
+function sheets(){const p=plan(),n=p.c*p.r;$('nS').textContent=n==1?'1 folha':n+' folhas';$('nT').textContent=(n==1?'Cabe inteiro':`${p.c} na largura, ${p.r} na altura`)+(p.pw>p.ph?', papel deitado.':'.');
+const TW=p.c*(p.uw-OV)+OV,TH=p.r*(p.uh-OV)+OV;let g='';for(let r=0;r<p.r;r++)for(let c=0;c<p.c;c++)g+=`<rect x="${c*(p.uw-OV)}" y="${r*(p.uh-OV)}" width="${p.uw}" height="${p.uh}" fill="#fff" fill-opacity=".85" stroke="#3d2391" stroke-width="${TH/90}"/>`;
+$('tile').setAttribute('viewBox',`-4 -4 ${TW+8} ${TH+8}`);$('tile').innerHTML=g+`<rect width="${p.w}" height="${p.h}" fill="#3d2391" fill-opacity=".45"/>`}
+// ferramentas na mesa
+const at=e=>{const r=paper.getBoundingClientRect();let x=(e.clientX-r.left)/r.width;if(s.mirror)x=1-x;return[x*W,(e.clientY-r.top)/r.height*H]};
+function pick(t){tool=tool==t?null:t;document.querySelectorAll('[data-tool]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tool==tool));$('crop').setAttribute('aria-pressed',tool=='crop');$('brushL').hidden=!tool||tool=='crop';paper.style.touchAction=tool?'none':'';paper.style.cursor=tool?'crosshair':'';
+if(tool&&tool!='crop'){$('cmp').value=0;wipe()}if(tool=='crop'){$('cmp').value=100;wipe();say('Arraste um retângulo sobre a parte que interessa.')}else say(tool=='pen'?'Desenhe para completar uma linha.':tool=='erase'?'Passe por cima do que não deve ir para a pele.':'Compare com o original arrastando o controle abaixo.')}
+document.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>pick(b.dataset.tool));$('crop').onclick=()=>pick('crop');
+let cur=null,a0=null;
+paper.onpointerdown=e=>{if(!tool||!mask)return;e.preventDefault();paper.setPointerCapture(e.pointerId);const q=at(e);if(tool=='crop'){a0=[q,q];box();return}cur={t:tool,z:+$('brush').value*Math.max(W,H)/1800/Math.sqrt(zoom),p:[q]};live()};
+paper.onpointermove=e=>{if(a0){a0[1]=at(e);box()}else if(cur){for(const v of e.getCoalescedEvents?.()||[e])cur.p.push(at(v));live()}};
+function live(){const x=out.getContext('2d'),p=cur.p,l=p.slice(-12);x.save();x.lineCap=x.lineJoin='round';x.lineWidth=cur.z;x.strokeStyle='#3d2391';x.globalCompositeOperation=cur.t=='pen'?'source-over':'destination-out';x.beginPath();x.moveTo(...l[0]);for(const q of l)x.lineTo(q[0]+.1,q[1]);x.stroke();x.restore()}
+const cb=()=>{const [[x,y],[u,v]]=a0,c=(q,m)=>Math.max(0,Math.min(m,q)),l=c(Math.min(x,u),W),t=c(Math.min(y,v),H);return[l,t,c(Math.max(x,u),W)-l,c(Math.max(y,v),H)-t]};
+function box(){const b=cb(),t=$('box').style;$('box').hidden=false;t.left=b[0]/W*100+'%';t.top=b[1]/H*100+'%';t.width=b[2]/W*100+'%';t.height=b[3]/H*100+'%'}
+paper.onpointerup=paper.onpointercancel=e=>{if(a0){const b=cb();a0=null;$('box').hidden=true;if(b[2]>W*.03&&b[3]>H*.03){const k=src.width/W,c=cv(Math.round(b[2]*k),Math.round(b[3]*k));c.getContext('2d').drawImage(src,-b[0]*k,-b[1]*k);pick('crop');$('cmp').value=0;load(c);say('Recortado. Confira a largura em cm antes de imprimir.')}}else if(cur){strokes.push(cur);redo=[];cur=null;paint()}};
+$('undo').onclick=()=>{redo.push(strokes.pop());paint()};$('redo').onclick=()=>{strokes.push(redo.pop());paint()};
+addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()=='z'){const b=$(e.shiftKey?'redo':'undo');if(!b.disabled){e.preventDefault();b.click()}}});
+$('zi').onclick=()=>{zoom=Math.min(6,zoom*1.4);fit()};$('zo').onclick=()=>{zoom=Math.max(1,zoom/1.4);fit()};
+$('rot').onclick=()=>{const c=cv(src.height,src.width),x=c.getContext('2d');x.translate(c.width,0);x.rotate(Math.PI/2);x.drawImage(src,0,0);load(c)};$('full').onclick=()=>load(first);
+// entrada
+async function take(f){if(!f)return;try{const b=await createImageBitmap(f,{imageOrientation:'from-image'}),k=Math.min(1,4000/Math.max(b.width,b.height)),c=cv(Math.round(b.width*k),Math.round(b.height*k)),x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.imageSmoothingQuality='high';x.drawImage(b,0,0,c.width,c.height);first=c;zoom=1;$('cmp').value=0;name=(f.name||'decalque').replace(/\.\w+$/,'').replace(/[^\p{L}\d ._-]/gu,'').slice(0,60)||'decalque';load(c);
+say(Math.max(b.width,b.height)<700?'Imagem pequena: a linha vai sair imprecisa. Se der, peça uma foto maior.':'Imagem aberta. Ela não sai do seu aparelho.')}catch(e){say('Este formato não abre aqui. Se for HEIC do iPhone, salve como JPG ou mande um print.')}}
+$('open').onclick=()=>$('file').click();$('file').onchange=e=>{take(e.target.files[0]);e.target.value=''};
+addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e.preventDefault();take(e.dataTransfer.files[0])});addEventListener('paste',e=>{const f=[...e.clipboardData.files].find(f=>f.type.startsWith('image/'));if(f)take(f)});
+// saída
+function hires(){const dpi=Math.min(300,Math.sqrt(26e6/(s.cw*chH()))*2.54,8000/Math.max(s.cw,chH())*2.54),w=Math.round(s.cw/2.54*dpi),h=Math.round(chH()/2.54*dpi),a=cv(W,H),x=a.getContext('2d'),im=x.createImageData(W,H);for(let i=0;i<fin.length;i++){const v=fin[i]?0:255;im.data.set([v,v,v,255],i*4)}x.putImageData(im,0,0);
+const c=cv(w,h),y=c.getContext('2d',{willReadFrequently:true});y.imageSmoothingQuality='high';if(s.mirror){y.translate(w,0);y.scale(-1,1)}y.drawImage(a,0,0,w,h);return{c,y,w,h,dpi}}
+async function save(f,b){if(!dl){if(window.claude){say('Esta janela não permite baixar. Abra a página no navegador.');return}const u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=f;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),6e4);say('Arquivo baixado: '+f);return}try{await dl.save({filename:f,data:b});say('Arquivo salvo: '+f)}catch(e){say(e.code=='declined'?'Download cancelado.':e.code=='host_unavailable'?'Este app não salva arquivos. Abra a página no navegador.':'Não consegui salvar. Tente de novo.')}}
+const crc=b=>{let c=~0;for(const v of b){c^=v;for(let k=0;k<8;k++)c=c&1?c>>>1^0xEDB88320:c>>>1}return~c>>>0};
+async function makePng(){const {c,y,w,h,dpi}=hires(),im=y.getImageData(0,0,w,h),d=im.data;for(let i=0;i<d.length;i+=4){const k=d[i]<128;d[i]=d[i+1]=d[i+2]=k?0:255;d[i+3]=k||!s.transp?255:0}y.putImageData(im,0,0);
+const b=new Uint8Array(await(await new Promise(r=>c.toBlob(r,'image/png'))).arrayBuffer()),k=new Uint8Array(21),v=new DataView(k.buffer),m=Math.round(dpi/.0254);v.setUint32(0,9);k.set([112,72,89,115],4);v.setUint32(8,m);v.setUint32(12,m);k[16]=1;v.setUint32(17,crc(k.subarray(4,17)));return new Blob([b.subarray(0,33),k,b.subarray(33)],{type:'image/png'})}
+async function makePdf(){const {y,w,h}=hires(),d=y.getImageData(0,0,w,h).data,rb=Math.ceil(w/8),raw=new Uint8Array(rb*h);for(let j=0;j<h;j++)for(let i=0;i<w;i++)if(d[(j*w+i)*4]>=128)raw[j*rb+(i>>3)]|=128>>(i&7);
+const z=new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer()),p=plan(),K=72/25.4,N=p.c*p.r,parts=[],off=[];let len=0;const en=new TextEncoder(),add=q=>{const b=typeof q=='string'?en.encode(q):q;parts.push(b);len+=b.length},obj=(n,...q)=>{off[n]=len;add(n+' 0 obj\n');q.forEach(add);add('\nendobj\n')},F=v=>(v*K).toFixed(3);
+add('%PDF-1.4\n');obj(1,'<</Type/Catalog/Pages 2 0 R/ViewerPreferences<</PrintScaling/None>>>>');obj(2,`<</Type/Pages/Count ${N}/Kids[${Array.from({length:N},(_,i)=>5+i*2+' 0 R').join(' ')}]>>`);
+obj(3,`<</Type/XObject/Subtype/Image/Width ${w}/Height ${h}/ColorSpace/DeviceGray/BitsPerComponent 1/Filter/FlateDecode/Length ${z.length}>>stream\n`,z,'\nendstream');obj(4,'<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>');
+let n=0;for(let r=0;r<p.r;r++)for(let c=0;c<p.c;c++,n++){const X=MG-c*(p.uw-OV),Y=p.ph-MG+r*(p.uh-OV)-p.h;let t=`q ${F(MG)} ${F(MG)} ${F(p.uw)} ${F(p.uh)} re W n ${F(p.w)} 0 0 ${F(p.h)} ${F(X)} ${F(Y)} cm /I Do Q\n0.5 w `;
+const ln=(a,b,u,v)=>t+=`${F(a)} ${F(b)} m ${F(u)} ${F(v)} l S\n`;ln(MG,6,MG+50,6);ln(MG,5,MG,7);ln(MG+50,5,MG+50,7);
+if(c<p.c-1)for(const q of[p.ph-MG+1,MG-4])ln(p.pw-MG-OV,q,p.pw-MG-OV,q+3);if(c)for(const q of[p.ph-MG+1,MG-4])ln(MG+OV,q,MG+OV,q+3);
+if(r<p.r-1)for(const q of[MG-4,p.pw-MG+1])ln(q,MG+OV,q+3,MG+OV);if(r)for(const q of[MG-4,p.pw-MG+1])ln(q,p.ph-MG-OV,q+3,p.ph-MG-OV);
+t+=`BT /F 7 Tf ${F(MG+63)} ${F(5)} Td (5 cm   folha ${n+1} de ${N}   linha ${r+1}, coluna ${c+1}) Tj ET`;
+obj(5+n*2,`<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${F(p.pw)} ${F(p.ph)}]/Resources<</XObject<</I 3 0 R>>/Font<</F 4 0 R>>>>/Contents ${6+n*2} 0 R>>`);obj(6+n*2,`<</Length ${t.length}>>stream\n${t}\nendstream`)}
+const x=len;add(`xref\n0 ${off.length}\n0000000000 65535 f \n`+off.slice(1).map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')+`trailer<</Size ${off.length}/Root 1 0 R>>\nstartxref\n${x}\n%%EOF`);return new Blob(parts,{type:'application/pdf'})}
+async function exp(b,mk,ext){if(!fin)return;b.disabled=true;say('Preparando arquivo…');await new Promise(r=>setTimeout(r,30));try{await save(`${name}-${s.cw.toFixed(0)}cm${s.mirror?'-espelhado':''}.${ext}`,await mk())}catch(e){say('Não consegui gerar o arquivo. Tente um tamanho menor.')}b.disabled=false}
+$('pdf').onclick=e=>exp(e.target,makePdf,'pdf');$('png').onclick=e=>exp(e.target,makePng,'png');
+window.claude?.use?.('downloads').then(d=>dl=d).catch(()=>{});
+// exemplo original: mariposa com luas em pele
+function sample(){const c=cv(1500,1300),x=c.getContext('2d'),g=x.createLinearGradient(0,0,1500,1100);g.addColorStop(0,'#eec3a2');g.addColorStop(.55,'#d79e7b');g.addColorStop(1,'#9c6549');x.fillStyle=g;x.fillRect(0,0,1500,1300);
+let q=7;const rnd=()=>(q=q*16807%2147483647)/2147483647;for(let i=0;i<9000;i++){x.fillStyle=rnd()<.5?'#7a3f2a14':'#fff0e01c';x.beginPath();x.arc(rnd()*1500,rnd()*1300,1+rnd()*3,0,7);x.fill()}
+const INK='#2b2629';x.lineJoin=x.lineCap='round';for(const m of[1,-1]){x.save();x.translate(750,640);x.scale(m,1);x.strokeStyle=INK;x.fillStyle=INK;
+const up=new Path2D('M22-90C120-260 330-370 590-350C575-250 560-150 470-70C360 10 160 30 26 10Z'),lo=new Path2D('M26 20C170 40 330 40 400 120C420 230 330 330 250 390C240 320 190 290 150 300C90 250 40 160 24 90Z');
+for(const [w,a,b,r]of[[up,480,-250,330],[lo,300,310,260]]){x.save();x.clip(w);const h=x.createRadialGradient(a,b,20,a,b,r);h.addColorStop(0,'#2b2629d0');h.addColorStop(1,'#2b262900');x.fillStyle=h;x.fillRect(-10,-400,700,900);x.restore();x.lineWidth=9;x.stroke(w)}
+x.lineWidth=5;for(const l of['M30-60C190-190 370-280 540-300','M30-40C200-120 370-180 520-190','M30-15C190-50 340-70 450-90','M40 50C160 90 270 130 370 160','M40 80C120 150 190 230 240 330'])x.stroke(new Path2D(l));
+x.lineWidth=6;for(const [a,b,r]of[[330,-165,52],[235,160,40]]){x.fillStyle='#dba583';x.beginPath();x.arc(a,b,r,0,7);x.fill();x.stroke();x.fillStyle=INK;x.beginPath();x.arc(a,b,r*.5,0,7);x.fill()}
+x.lineWidth=6;x.stroke(new Path2D('M10-120C40-220 110-270 170-400'));for(let i=0;i<9;i++){x.lineWidth=4;const t=i/9,a=30+t*115,b=-190-t*175;x.beginPath();x.moveTo(a,b);x.lineTo(a+26,b+4);x.moveTo(a,b);x.lineTo(a-22,b-14);x.stroke()}
+x.fillStyle=INK;x.beginPath();x.arc(170,470,30,0,7);x.arc(184,460,27,7,0,true);x.fill();x.beginPath();x.arc(290,440,9,0,7);x.fill();x.restore()}
+x.save();x.translate(750,640);x.fillStyle='#d79e7b';x.strokeStyle=INK;x.lineWidth=9;x.beginPath();x.ellipse(0,70,34,170,0,0,7);x.fill();x.stroke();x.beginPath();x.arc(0,-110,36,0,7);x.fill();x.stroke();x.lineWidth=6;for(let i=0;i<6;i++){x.beginPath();x.moveTo(-30,0+i*34);x.quadraticCurveTo(0,20+i*34,30,0+i*34);x.stroke()}x.beginPath();x.arc(0,480,44,0,7);x.lineWidth=7;x.stroke();x.restore();return c}
+new ResizeObserver(()=>W&&fit()).observe($('view'));
+first=sample();if(location.hash=='#m')load(first);else fetch('gato.jpg').then(r=>r.blob()).then(b=>take(new File([b],'gato.jpg')));
+}
+</script></body></html>
